@@ -8,6 +8,7 @@
 #ifndef BMATARIST_PORT_H_
 #define BMATARIST_PORT_H_
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifndef TRUE
@@ -68,6 +69,21 @@ int bmatarist_speed_percent(void);
 /* The disk activity line (disk_activity): on or off. */
 int bmatarist_disk_activity(void);
 void bmatarist_set_disk_activity(int on);
+
+/* usbsticks.c: the USB sticks as the folders USB:, USB2: and USB3: in the
+   card's top folder. bmatarist_usb_path() writes the stick's own path for
+   one in those folders ("/USB:/x.st" is "USB:/x.st") and returns the
+   stick (0-2), or -1 for a path that isn't in them;
+   bmatarist_usb_stick_of() is the stick a disk's path is on, or -1;
+   bmatarist_usb_is_card_root() is whether a folder is the card's top one;
+   bmatarist_usb_folder(i) the folder of the i-th stick plugged in, or NULL.
+   bmatarist_check_usb_sticks(), once a second, ejects the floppies on a
+   stick pulled out. */
+int bmatarist_usb_path(const char *path, char *out, size_t size);
+int bmatarist_usb_stick_of(const char *path);
+int bmatarist_usb_is_card_root(const char *path);
+const char *bmatarist_usb_folder(int i);
+void bmatarist_check_usb_sticks(void);
 
 /* Boots the machine again, as switching it off and on does (Hatari's cold
    reset), or presses its reset button (warm reset). */

@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.2.0 – 2026-11-30
+
+BMA800XL 1.4.3 to 1.4.6, through BMApple2 0.4.5, and fixes from BMAmiga
+and BMNeXT.
+
+- A logo, by Xavier Pichard (Akze): on a start-up screen, with the
+  version, for two seconds at boot (a key skips it), and at the top of the
+  README. Credited in the menu's About page and in THIRD_PARTY.md
+- The Pi 5 runs at its full clock, 2.4 GHz instead of the 1.5 GHz it
+  starts at, as the Pi 4 and older already did (as BMNeXT and BMMacintosh):
+  for the TT and Falcon above all
+- The network, Wi-Fi and the web UI get at least 1 ms a frame on the Pi 4
+  and 5 (`task_time_us`, from BMAmiga): one turn a frame starved them while
+  the ST was busy
+- USB sticks: up to three FAT sticks, as the folders USB:, USB2: and USB3:
+  in the card's top folder in the menu's file browser, and as drives in the
+  web UI. Pulling a stick out ejects the floppies loaded from it; hatari.cfg
+  keeps them for the next boot. A floppy on a stick started from the web UI
+  goes in as /USB:/x.st, so Hatari doesn't put a folder in front of it
+- Pi 5: the fan is run by the SoC's temperature, as on Raspberry Pi OS;
+  before it stayed off. Its power button code is in src/pi45
+- Web UI uploads no longer stop with "upload truncated", and are faster;
+  idle connections are kept open until a request arrives (Safari's);
+  column sorting in the file view
+- Pi 5: HDMI sound's clock is set when the display mode isn't changed
+- A sound buffer shorter than the board's HDMI blocks is raised (40 ms on
+  the Pi 5, 32 ms on the Pi 4) and logged; the default, 60 ms, is above both
+- Disk images: past 2 GB (64-bit file positions, from BMAmiga), and fast
+  seeking in big files (FatFs fast seek, from BMNeXT)
+- The licence notices in the files from BMA800XL and BMC64
+- Build: each kernel is checked against Circle's kernel space; the scaler
+  test runs where ThreadSanitizer can't (a Compute Module 5)
+- GitHub's CI builds each board on its own runner, alongside the PC tests,
+  and puts the SD card together from them (from BMA800XL, as BMMacintosh
+  has it): a release builds in about a fifth of the time. The PC tests
+  include tools/bigalloc
+- A sweep: stale KEGS and Apple II comments; the display mode test checks
+  the ST's 60.04 Hz instead of the IIgs's; bigalloc_size.cpp moved to src/
+  (it got the port's C flags); the docs brought up to date (USB sticks, the
+  patches, the minimum sound buffer, the TT and Falcon's longer start, a
+  missing tos folder)
+- Simulator tests for the USB sticks and the short sound buffer
+
 ## 0.1.1 – 2026-11-10
 
 Fixes from the first runs on a Pi 5.

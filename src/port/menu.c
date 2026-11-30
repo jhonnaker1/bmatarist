@@ -997,7 +997,7 @@ static void network_menu(void)
 
 static void state_path(int slot, char *path, size_t size)
 {
-	char name[16];
+	char name[24];
 	snprintf(name, sizeof name, "state%d.sav", slot + 1);
 	bmatarist_card_path(path, size, "snapshots", name);
 }
@@ -1125,7 +1125,8 @@ static void about(void)
 	         "Raspberry Pi.\n\n"
 	         "Emulation: " PROG_NAME " (GPL 2 or later), by the Hatari team.\n"
 	         "TOS: EmuTOS (GPL 2), or your own.\n"
-	         "Based on BMApple2, BMCoco, BMA800XL and BMC64.\n\n"
+	         "Based on BMApple2, BMCoco, BMA800XL and BMC64.\n"
+	         "Logo by Xavier Pichard (Akze).\n\n"
 	         "Machine: %s\n"
 	         "TOS: %s\n"
 	         "Speed: %d%% of the real machine's\n"

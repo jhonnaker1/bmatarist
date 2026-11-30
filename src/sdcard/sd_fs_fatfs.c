@@ -1,9 +1,34 @@
+//
+// sd_fs_fatfs.c
+//
+// BMC64 - A bare metal Commodore emulator for Raspberry Pi
+// Copyright (C) 2026 aminch <https://github.com/aminch>
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+//
+// From BMC64's src/sdcard/sd_fs_fatfs.c, unchanged.
+//
+// Modified for BMApple2 and BMAtariST. Paths may name a volume (a USB
+// stick), and sd_path_space_kb(), from BMA800XL.
+//
 // sd_fs.h on FatFs. FatFs is built with FF_FS_REENTRANT, so these calls
 // are safe from the emulator core while the web UI uses the card on core 0.
 //
 // FatFs is used directly rather than stdio: new_io.cpp reads a whole file
 // into RAM on its first seek, which would load the ~29 MB update zip, and
 // it can't create or delete folders.
+//
 
 #include "sd_fs.h"
 
@@ -24,8 +49,14 @@ struct sd_file {
   FIL fil;
 };
 
+// A path naming its volume ("USB:/games") is used as it is; others are on
+// the card.
 static int fat_path(const char *path, char *out, unsigned size) {
-  int n = snprintf(out, size, "%s:%s", circle_get_disk_volume(), path);
+  const char *colon = strchr(path, ':');
+  const char *slash = strchr(path, '/');
+  int n = colon != NULL && (slash == NULL || colon < slash)
+              ? snprintf(out, size, "%s", path)
+              : snprintf(out, size, "%s:%s", circle_get_disk_volume(), path);
   return (n > 0 && (unsigned)n < size) ? 0 : -1;
 }
 
@@ -290,10 +321,14 @@ int sd_remove_tree(const char *path, unsigned *removed,
 }
 
 int sd_space_kb(uint32_t *total_kb, uint32_t *free_kb) {
-  char p[32];
+  return sd_path_space_kb("", total_kb, free_kb);
+}
+
+int sd_path_space_kb(const char *path, uint32_t *total_kb, uint32_t *free_kb) {
+  char p[FAT_PATH_LEN];
   DWORD clusters = 0;
   FATFS *fs = NULL;
-  if (fat_path("", p, sizeof(p)) != 0) {
+  if (fat_path(path, p, sizeof(p)) != 0) {
     return SD_INVALID;
   }
   FRESULT fr = f_getfree(p, &clusters, &fs);

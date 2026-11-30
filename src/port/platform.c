@@ -52,6 +52,10 @@
 #include "bmatarist.h"
 #include "osd.h"
 
+#ifndef BMATARIST_VERSION
+#define BMATARIST_VERSION "dev"
+#endif
+
 /* ---- Settings ---------------------------------------------------------------- */
 
 const char *bmatarist_sd_root(void)
@@ -498,10 +502,19 @@ static int is_floppy_image(const char *path)
    starts again from it. */
 static void autostart(const char *path)
 {
+	static char usb_path[620];
 	if (!is_floppy_image(path)) {
 		printf("Web UI: %s is not a floppy image\n", path);
 		osd_notify("Only floppy images can be started");
 		return;
+	}
+	/* A file on a USB stick comes as the stick's own path ("USB:/x.st"),
+	   which Hatari would take as relative and put its folder in front of
+	   (File_MakeAbsoluteName(), as BMNeXT found): it goes in as the card's
+	   folder for the stick ("/USB:/x.st", fswrap.c), as the menu has it. */
+	if (path[0] != '/' && strncasecmp(path, "USB", 3) == 0 && strchr(path, ':') != NULL) {
+		snprintf(usb_path, sizeof usb_path, "/%s", path);
+		path = usb_path;
 	}
 	printf("Web UI: starting %s\n", path);
 	bmatarist_settings_begin();
@@ -591,6 +604,7 @@ void bmatarist_idle(void)
 		last_sync_time = now;
 		write_back_floppies(now);
 		sync_files();
+		bmatarist_check_usb_sticks();
 	}
 	if (request_power >= 0)
 		handle_requests();
@@ -688,6 +702,21 @@ static void stopped(const char *why)
 	}
 }
 
+/* The start-up screen, with the logo (by Xavier Pichard, Akze), for two
+   seconds or until a key is pressed; it stays while Hatari starts. */
+static void show_splash(void)
+{
+	double start = host_time();
+	int usage, pressed;
+	osd_splash("Version " BMATARIST_VERSION, "Starting the ST...");
+	/* Shown every frame (each waits for the display's refresh). */
+	do {
+		host_video_present(TRUE);
+		if (host_key_event(&usage, &pressed) && pressed)
+			break;
+	} while (host_time() - start < 2.0);
+}
+
 void bmatarist_main(void)
 {
 	static char *argv[16];
@@ -711,6 +740,7 @@ void bmatarist_main(void)
 	apply_view();
 	host_display_match_rate(50.0);
 	measure_refresh_rate();
+	show_splash();
 
 	/* Hatari's home folder (where it would keep its files) is the card. */
 	setenv("HOME", bmatarist_sd_root(), 1);
@@ -766,6 +796,7 @@ void bmatarist_main(void)
 		stopped(error_text[0] ? error_text : "Hatari did not start");
 	/* Settings given on the command line (the TOS) are kept. */
 	Configuration_Save();
+	bmatarist_osd_view(FALSE);   /* the start-up screen goes */
 
 	Main_UnPauseEmulation();
 	match_display_rate();
@@ -840,6 +871,7 @@ void bmatarist_main(void)
 			match_display_rate();
 			write_back_floppies(now);
 			sync_files();
+			bmatarist_check_usb_sticks();
 			show_network_address();
 		}
 		handle_requests();

@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/images/bmatarist-logo.svg" alt="BMAtariST" width="640"></p>
+
 # BMAtariST
 
 BMAtariST is a bare metal Atari ST, STE, TT and Falcon emulator for the
@@ -13,6 +15,11 @@ BMAtariST is based on BMApple2, which is based on BMCoco, which is based on
 based on [BMC64](https://github.com/randyrossi/bmc64) by Randy Rossi. The
 emulator is replaced by Hatari; the kernel, display, sound, network and web
 UI come from those projects.
+
+The logo is by Xavier Pichard ([Akze](https://github.com/akze-rulez)),
+made for BMAtariST and used with permission
+([BMAtariST-Logo](https://github.com/akze-rulez/BMAtariST-Logo)). It is on
+the start-up screen too.
 
 BMAtariST wouldn't be possible without the work behind the open source
 projects it builds on. Thanks to their authors and contributors for making
@@ -34,6 +41,7 @@ it available; see the [third-party](docs/THIRD_PARTY.md) acknowledgements.
 - USB keyboards (keys go to the ST by where they are, so the TOS's own
   keyboard layout applies), USB mice as the ST's mouse, USB gamepads and
   joysticks wired to the GPIO header as the ST's joysticks, or the arrow keys
+- Floppy and hard disk images on the SD card or on up to three USB sticks
 - Saved states: four slots, the whole machine
 - No shutdown needed: just switch it off
 - A menu (F12) for everything: floppies, hard disks, saved states, the
@@ -71,8 +79,8 @@ speed, as a percentage of the real machine's). The Pi Zero and Zero W
    to the root of the card.
 3. Copy your floppy images to the card (the `disks` folder is there for
    them, but any folder works).
-4. Boot the Pi with a USB keyboard and mouse connected. EmuTOS starts to
-   its desktop. Press **F12**, choose *Floppy Disks*, *Drive A:*, *Insert a
+4. Boot the Pi with a USB keyboard and mouse connected. After the logo,
+   EmuTOS starts to its desktop. Press **F12**, choose *Floppy Disks*, *Drive A:*, *Insert a
    Disk...*, and choose one; *Restart* in the menu starts the ST from it.
 
 ## Keys
@@ -126,6 +134,7 @@ src/port/gui_event.c       Keyboard, mouse and gamepads into Hatari
 src/port/joy_ui.c          Gamepads and GPIO joysticks as the ST's joysticks
 src/port/statusbar.c       The disk activity light
 src/port/menu.c, osd.c     The menu, drawn in the ST's font
+src/port/usbsticks.c       USB sticks in the menu's file browser (with fswrap.c)
 src/port/config.h          Hatari's build options
 src/port/hatari.mk         Hatari's (and zlib's) source list
 third_party/hatari         Hatari (submodule)

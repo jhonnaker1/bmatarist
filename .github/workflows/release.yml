@@ -1,8 +1,10 @@
 name: Release
 
 # Pushing a tag starting with v (v1.0.0) builds the SD card files and
-# creates a draft release with them. The tag must match the
-# VERSION file.
+# creates a draft release with them. The tag must match the VERSION file.
+# Each board is built on its own runner, alongside the PC tests, and the
+# release job puts their files together, as build.yml does (from
+# BMA800XL).
 
 on:
   push:
@@ -10,15 +12,14 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  validate:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: recursive
           fetch-depth: 0
 
       - name: Verify tag matches VERSION
@@ -31,10 +32,44 @@ jobs:
             exit 1
           fi
 
+  tests:
+    needs: validate
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends texinfo wget zip
+          sudo apt-get install -y --no-install-recommends texinfo wget
+
+      - name: PC tests
+        run: |
+          tools/hostsim/run_tests.sh
+          tools/pi4kms/run_tests.sh
+          tools/pi4scaler/run_tests.sh
+          tools/bigalloc/run_tests.sh
+
+  build:
+    needs: validate
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [pi0, pi2, pi3, pi4, pi5]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends texinfo wget
 
       - name: Cache Arm GNU Toolchain
         uses: actions/cache@v6
@@ -42,8 +77,39 @@ jobs:
           path: ~/.cache/bmatarist/toolchains
           key: arm-gnu-toolchain-15.2.rel1-arm-none-eabi-aarch64-none-elf
 
-      - name: Build
-        run: ./build_sdcard.sh
+      - name: Build ${{ matrix.board }}
+        run: ./build_sdcard.sh ${{ matrix.board }} --skip-tests
+
+      - name: Upload ${{ matrix.board }} SD card files
+        uses: actions/upload-artifact@v7
+        with:
+          name: sdcard-${{ matrix.board }}
+          path: build/sdcard/
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    needs: [tests, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zip
+
+      - name: Put the boards' files together
+        uses: actions/download-artifact@v7
+        with:
+          pattern: sdcard-*
+          path: build/sdcard
+          merge-multiple: true
 
       - name: Check the release files
         run: ./check_release_files.sh --release

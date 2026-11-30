@@ -30,13 +30,15 @@ BMApple2, and so BMAtariST, is based on [BMCoco](https://github.com/jhonnaker1/b
 
 ## BMA800XL
 
-BMCoco, and so BMAtariST, is a fork of [BMA800XL](https://github.com/aminch/bma800xl), the bare metal Atari 800XL emulator for the Raspberry Pi, under the GNU General Public License version 3. Its kernel, display, sound, network and web UI code is used here, including its Raspberry Pi 4 and Pi 5 display, sound and GPU drivers, merged up to BMA800XL 1.4.2.
+BMCoco, and so BMAtariST, is a fork of [BMA800XL](https://github.com/aminch/bma800xl), the bare metal Atari 800XL emulator for the Raspberry Pi, under the GNU General Public License version 3. Its kernel, display, sound, network and web UI code is used here, including its Raspberry Pi 4 and Pi 5 display, sound and GPU drivers, merged up to BMA800XL 1.4.6 and its sound buffer fix after it (through BMApple2 0.4.5).
 
 ## circle-stdlib
 
 BMAtariST uses the [circle-stdlib project](https://github.com/smuehlst/circle-stdlib), v21, which includes [Circle](https://github.com/rsta2/circle) by Rene Stange and the newlib C library.
 
 See [`third_party/circle-stdlib/`](https://github.com/smuehlst/circle-stdlib/tree/v21) for the version used by BMAtariST and its accompanying copyright and license information. newlib's notices are in [`sdcard/licenses/newlib.txt`](../sdcard/licenses/newlib.txt) and [`sdcard/licenses/libgloss.txt`](../sdcard/licenses/libgloss.txt).
+
+The Raspberry Pi 4 and Pi 5 HDMI sound ([`src/av/hdmisound.cpp`](../src/av/hdmisound.cpp)) is adapted from Circle's HDMI sound driver, under Circle's GNU General Public License version 3 or later.
 
 ## GCC Runtime
 
@@ -48,13 +50,19 @@ BMAtariST incorporates source code from the [BMC64 project](https://github.com/r
 
 See [BMC64](https://github.com/randyrossi/bmc64) for its source and its accompanying copyright and license information.
 
-BMC64-derived files retain their original license and attribution notices. For files licensed under Apache-2.0, see [the included license](../sdcard/licenses/Apache-2.0.txt); modifications are identified in their headers.
+BMC64-derived files retain their original license and attribution notices: the Apache License 2.0 (see [the included license](../sdcard/licenses/Apache-2.0.txt)) or BMC64's GNU General Public License version 3. Modifications are identified in their headers.
 
 ## Raspberry Pi Firmware
 
 BMAtariST includes the Raspberry Pi boot firmware (`bootcode.bin`, `start.elf`, `fixup.dat`, and for the Raspberry Pi 4 `start4.elf` and `fixup4.dat`) and the Raspberry Pi 4 and Pi 5 device trees from the [Raspberry Pi firmware repository](https://github.com/raspberrypi/firmware).
 
 Their licences are next to them, in [`sdcard/firmware/`](../sdcard/firmware/) and on the SD card: `LICENCE.broadcom` for the firmware and `COPYING.linux` for the device trees. See the [Raspberry Pi firmware repository](https://github.com/raspberrypi/firmware/tree/master/boot) for more.
+
+The Raspberry Pi 0 to 3 firmware is from firmware release 1.20260907. The
+Raspberry Pi 4 and 5 firmware, device trees and overlay are the ones Circle
+51.1.1 uses (see its `boot/Makefile`). The device trees and overlay are
+unmodified builds of the device tree sources in the
+[Raspberry Pi kernel](https://github.com/raspberrypi/linux) (Linux 6.12).
 
 ## crt-pi
 
@@ -93,3 +101,12 @@ The Pi 5's files (`brcmfmac43455-sdio.raspberrypi,5-model-b.*`) are copies of th
 ## Other Third-Party Components
 
 Additional third-party components and supporting materials may be present in the BMAtariST source tree. Where such material is accompanied by its own copyright, license, or attribution notices, those notices and terms continue to apply.
+
+## The logo
+
+The BMAtariST logo (`docs/images/bmatarist-logo.svg`, and the start-up
+screen's `src/port/logo.c` made from it by `tools/make_logo.py`) is by
+Xavier Pichard (Akze), who made it for BMAtariST in Inkscape and offered it
+for the project's use: https://github.com/akze-rulez/BMAtariST-Logo. The
+Atari "Fuji" symbol in it is a trademark of Atari; BMAtariST is not
+affiliated with Atari.

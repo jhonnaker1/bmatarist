@@ -1,5 +1,25 @@
 #!/bin/bash
 #
+# run_tests.sh
+#
+# BMA800XL - A bare metal Atari 800XL emulator for Raspberry Pi
+# Copyright (C) 2026 aminch <https://github.com/aminch>
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+# Modified for BMApple2 and BMAtariST.
+#
 # Runs the emulator port on the PC (see host_sim.c) through a set of
 # scripted tests and checks the results.
 #
@@ -163,6 +183,13 @@ same boot a b
 no_underruns boot
 every_frame boot
 
+echo "The start-up screen: the logo (by Xavier Pichard, Akze)"
+run splash 60 "" '40 shot splash.ppm\n41 quit\n'
+n=$(count splash splash 230 24 32)
+if [ "$n" -gt 3000 ]; then pass "splash: the logo's red"; else fail splash "no logo red in splash.ppm ($n pixels)"; fi
+n=$(count splash splash 74 161 213)
+if [ "$n" -gt 8000 ]; then pass "splash: the logo's blue"; else fail splash "no logo blue in splash.ppm ($n pixels)"; fi
+
 echo "Starting again from the saved settings"
 mkdir -p "$OUT/boot2"
 cp "$OUT/boot/hatari.cfg" "$OUT/boot2/hatari.cfg"
@@ -203,6 +230,11 @@ for rate in 44100 48000; do
 done
 run volume0 60 "volume=0" "$(key $A 1500)$(key $A 1560)1800 audio\n1801 quit\n"
 check_log volume0 "changing samples 0" "volume=0 is silent"
+
+echo "A sound buffer too short for the Pi 5's HDMI blocks"
+BMATARIST_SOUND_MIN_MS=40 run minbuffer 60 "audio_buffer_ms=20" '300 audio\n301 quit\n'
+check_log minbuffer "sound buffer 20 ms is too short on this Pi; using 40 ms" "raised to 40 ms"
+no_underruns minbuffer
 
 echo "Mouse"
 # Moving the mouse moves the ST's pointer; the right button doesn't stop
@@ -279,6 +311,54 @@ run badstate 60 "" "1500 shot a.ppm\n$(key $F12 1510)$(downs 3 1520)$(key $ENTER
 check_log badstate "state1\.sav is broken, not loaded" "a broken state isn't loaded"
 check_nolog badstate "Memory state file restored" "nothing restored"
 desktop badstate b
+
+echo "USB sticks"
+# Stick 1 is the folder usb/. The menu's file browser lists it as the folder
+# USB: in the card's top folder while it is in (fswrap.c, as on the Pi), and
+# /USB:/x is the stick's x. A floppy from the stick in A: and one from the
+# card in B:, from hatari.cfg: pulling the stick out ejects the first only,
+# and hatari.cfg keeps both for the next boot.
+mkdir -p "$OUT/usbsticks/usb/games" "$OUT/usbsticks/disks"
+python3 - "$OUT/usbsticks/usb/game.st" "$OUT/usbsticks/disks/card.st" <<'EOF'
+import struct, sys
+for path in sys.argv[1:]:
+    bs = bytearray(512)
+    bs[0:3] = b'\xeb\x34\x90'
+    struct.pack_into('<HBHBHHBHHHI', bs, 11, 512, 2, 1, 2, 112, 1440, 0xf9, 3, 9, 2, 0)
+    disk = bytearray(1440 * 512)
+    disk[0:512] = bs
+    open(path, 'wb').write(disk)
+EOF
+cp "$OUT/boot/hatari.cfg" "$OUT/usbsticks/hatari.cfg"
+python3 - "$OUT/usbsticks/hatari.cfg" <<'EOF'
+import sys
+cfg = sys.argv[1]
+set_to = {'szDiskAFileName': 'usb/game.st', 'szDiskBFileName': 'disks/card.st'}
+lines = [(l.split(' =')[0] + ' = ' + set_to[l.split(' =')[0]]) if l.split(' =')[0] in set_to else l
+         for l in open(cfg).read().split('\n')]
+open(cfg, 'w').write('\n'.join(lines))
+EOF
+BMATARIST_USB=1 run usbsticks 60 "" '100 ls .\n101 stat ./USB:\n102 stat ./USB:/game.st\n103 ls ./USB:/\n104 stat ./USB2:\n300 usb 1 0\n360 ls .\n361 stat ./USB:\n400 quit\n'
+check_log usbsticks "ls \\.:.* disks.* USB:$" "the card's top folder lists the stick as USB:"
+check_log usbsticks "stat \\./USB:: dir" "USB: is a folder"
+check_log usbsticks "stat \\./USB:/game\\.st: file" "and /USB:/game.st the stick's file"
+check_log usbsticks "ls \\./USB:/:.* games" "USB: lists the stick's files"
+check_log usbsticks "stat \\./USB2:: missing" "USB2:, with no second stick, isn't there"
+check_log usbsticks "Inserted disk 'usb/game\\.st' to drive A:" "a floppy on the stick goes in A:"
+check_log usbsticks "USB stick USB: removed: 1 ejected" "pulling the stick out ejects it, not the card's"
+check_log usbsticks "Floppy A: has been removed" "drive A: is empty"
+check_nolog usbsticks "Floppy B: has been removed" "drive B: keeps the card's floppy"
+check_log usbsticks "frame 360: ls \\.: [^U]*$" "and USB: is gone from the listing"
+check_log usbsticks "frame 361: stat \\./USB:: missing" "and from stat()"
+check_cfg usbsticks hatari.cfg "^szDiskAFileName = usb/game\\.st" "hatari.cfg keeps the stick's floppy for the next boot"
+# The web UI starts a floppy on the stick by its own path, "USB:/game.st".
+mkdir -p "$OUT/usbstart"
+cp -R "$OUT/usbsticks/usb" "$OUT/usbstart/"
+# On the Pi it goes in as /USB:/game.st, which fswrap.c turns into the
+# stick's file (Hatari's own calls go through it only on the Pi).
+BMATARIST_USB=1 run usbstart 60 "" '1500 run USB:/game.st\n1501 stat /USB:/game.st\n1600 quit\n'
+check_log usbstart "Web UI: starting /USB:/game\\.st" "the web UI starts a floppy on the stick as /USB:/game.st"
+check_log usbstart "stat /USB:/game\\.st: file" "which is the stick's file"
 
 echo "A folder as drive C:"
 mkdir -p "$OUT/gemdos/hd/C"

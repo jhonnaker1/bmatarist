@@ -1,12 +1,29 @@
 /*
  * host.h - services the Circle kernel provides to the emulator.
  *
- * The emulator (KEGS and the port in src/port/) is C and runs on core 1.
+ * BMA800XL - A bare metal Atari 800XL emulator for Raspberry Pi
+ * Copyright (C) 2026 aminch <https://github.com/aminch>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * Modified for BMApple2 and BMAtariST.
+ *
+ * host.h - services the Circle kernel provides to the emulator.
+ *
+ * The emulator (Hatari and the port in src/port/) is C and runs on core 1.
  * Everything it needs from the hardware goes through these functions, which
  * are implemented in src/kernel.cpp.
- *
- * This file is part of BMAtariST, a bare metal Atari ST emulator for
- * the Raspberry Pi. See LICENSE for licensing details.
  */
 
 #ifndef BMATARIST_HOST_H_
@@ -58,6 +75,9 @@ unsigned host_sound_open(unsigned freq, int channels, unsigned latency_frames);
 void host_sound_close(void);
 /* Frames that can be written without exceeding the latency. */
 unsigned host_sound_free_frames(void);
+/* The shortest sound buffer (audio_buffer_ms) that plays cleanly on this
+   board, in ms; 0 if any will do. */
+unsigned host_sound_min_buffer_ms(void);
 void host_sound_write(const int16_t *samples, unsigned frames);
 
 /* ---- Input --------------------------------------------------------------- */
@@ -109,6 +129,17 @@ int host_mouse_read(int *dx, int *dy, int *buttons);
 /* State of the joystick wired to GPIO port PORT (0 or 1), as HOST_JOY_* bits.
    Always 0 when GPIO joysticks are disabled. */
 int host_gpio_joystick(int port);
+
+/* ---- USB sticks ---------------------------------------------------------- */
+
+#define HOST_USB_STICKS 3
+
+/* A number for USB stick N (0..HOST_USB_STICKS-1) plugged in now,
+   different for each stick plugged in since boot, or 0 when there is
+   none. */
+unsigned host_usb_stick(int n);
+/* The directory holding stick N's files ("USB:/", "USB2:/", "USB3:/"). */
+const char *host_usb_root(int n);
 
 /* ---- System -------------------------------------------------------------- */
 

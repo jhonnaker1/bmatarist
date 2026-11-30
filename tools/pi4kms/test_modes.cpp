@@ -1,12 +1,27 @@
 //
 // test_modes.cpp
 //
+// BMA800XL - A bare metal Atari 800XL emulator for Raspberry Pi
+// Copyright (C) 2026 aminch <https://github.com/aminch>
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+//
+// Modified for BMApple2 and BMAtariST.
+//
 // Tests of the shared mode setting calculations (src/kms/common/modes.*):
 // EDID, choosing the mode, the AVI InfoFrame and the audio clock; and the
 // Pi 4 PHY's settings (src/kms/pi4/phy.*).
-//
-// This file is part of BMAtariST, a bare metal Atari ST emulator for
-// the Raspberry Pi. See LICENSE for licensing details.
 //
 
 #include "../../src/kms/common/modes.h"
@@ -23,11 +38,10 @@ using namespace kms;
 // NTSC 262 lines at 1.789790 MHz.
 static const double PalFps = 1773447.0 / 114 / 312;
 static const double NtscFps = 1789790.0 / 114 / 262;
-// KEGS's (BMAtariST's): 262 lines of 65 cycles of the IIgs's 1.0205 MHz
-// (its 28.636 MHz crystal divided by 28, every 65th cycle stretched; KEGS's
-// VBL_RATE, defc.h).
-static const double Iigs1Mhz = 28636360.0 / 28.0 * (65.0 * 7 / (65.0 * 7 + 1.0));
-static const double IigsFps = Iigs1Mhz / (262 * 65);
+// BMAtariST's (Hatari's): an ST at 60 Hz, 263 lines of 508 cycles at the
+// PAL ST's 8.021247 MHz (video.h, SCANLINES_PER_FRAME_60HZ and
+// CYCLES_PER_LINE_60HZ): 60.04 Hz.
+static const double St60Fps = 8021247.0 / (508 * 263);
 // Rates just outside CTA-861's 0.5 % of 60 and 50 Hz (BMCoco's CoCo 3 and
 // PAL CoCo), which must be refused.
 static const double Near60Fps = 14318180.0 / 912 / 263;
@@ -117,13 +131,13 @@ static void TestChooseMode(void) {
   ok = ChooseMode(*CtaMode(4), PalFps, edid, &chosen);
   Check(ok && chosen.vic == 19, "mode 720p", "720p60 -> 720p50 for PAL");
 
-  // The IIgs (59.92 Hz) is within CTA-861's 0.5 %; 59.70 Hz and 50.32 Hz
+  // The ST at 60 Hz (60.04 Hz) is within CTA-861's 0.5 %; 59.70 Hz and 50.32 Hz
   // are just outside, so they get the standard 60 or 50 Hz mode, locked to
   // as on a Pi 3, even from the other rate.
-  ok = ChooseMode(*CtaMode(4), IigsFps, edid, &chosen);
+  ok = ChooseMode(*CtaMode(4), St60Fps, edid, &chosen);
   snprintf(what, sizeof what, "720p60 -> VIC %u, %.5f Hz", chosen.vic, chosen.Refresh());
-  Check(ok && chosen.vic == 4 && fabs(chosen.Refresh() / IigsFps - 1.0) < 1e-6,
-        "mode IIgs", what);
+  Check(ok && chosen.vic == 4 && fabs(chosen.Refresh() / St60Fps - 1.0) < 1e-6,
+        "mode ST 60 Hz", what);
   ok = ChooseMode(*CtaMode(4), Near60Fps, edid, &chosen);
   Check(ok && chosen.vic == 4 && chosen.pixel_hz == CtaMode(4)->pixel_hz, "mode 59.70 Hz",
         "720p60 at its own clock");

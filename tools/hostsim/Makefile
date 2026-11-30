@@ -22,7 +22,7 @@ CFLAGS = -O2 -g -DBMATARIST_HOST_LIBC
 HATARI_FLAGS = $(CFLAGS) $(HATARI_CFLAGS) $(HATARI_INCLUDES) \
                -include $(ROOT)/src/port/compat/hatari_prefix.h
 
-PORT_SRCS = platform.c menu.c osd.c posix_extra.c $(HATARI_PORT_SRCS)
+PORT_SRCS = platform.c menu.c osd.c posix_extra.c fswrap.c usbsticks.c logo.c $(HATARI_PORT_SRCS)
 
 OBJS := $(addprefix $(OUT)/hatari/,$(HATARI_CORE_SRCS:.c=.o)) \
         $(addprefix $(OUT)/hatari/cpu/,$(HATARI_CPU_SRCS:.c=.o)) \

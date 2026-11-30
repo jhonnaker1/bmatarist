@@ -93,6 +93,9 @@ int osd_browse(const char *title, char *dir, size_t dir_size,
 int osd_browse_folder(const char *title, char *dir, size_t dir_size,
                       char *path, size_t path_size);
 /* Draws a one line message over the emulator's picture, for a few seconds. */
+/* The start-up screen: the logo, the version and what is happening, in
+   the menu's view (bmatarist_osd_view(TRUE)) until it is left. */
+void osd_splash(const char *version, const char *status);
 void osd_notify(const char *text);
 /* Called by the video output each frame: draws the notification, if any. */
 /* Returns TRUE if it drew (or has just stopped drawing) over the picture. */

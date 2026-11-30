@@ -1,6 +1,35 @@
 //
 // scaler.h
 //
+// BMA800XL - A bare metal Atari 800XL emulator for Raspberry Pi
+// Copyright (C) 2026 aminch <https://github.com/aminch>
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+//
+// Parts adapted from crt-pi, which remain under its license:
+//
+//     crt-pi - A Raspberry Pi friendly CRT shader.
+//
+//     Copyright (C) 2015-2016 davej
+//
+//     This program is free software; you can redistribute it and/or modify it
+//     under the terms of the GNU General Public License as published by the Free
+//     Software Foundation; either version 2 of the License, or (at your option)
+//     any later version.
+//
+// Modified for BMApple2 and BMAtariST.
+//
 // Smooth scaling and the CRT shader for the Pi 4 and Pi 5, done by the ARM cores.
 //
 // On the Pi 2 and 3 the VideoCore does both: the dispmanx layer's scaler
@@ -55,9 +84,6 @@
 // The class doesn't know about Circle or threads: src/av/video.cpp shares
 // the work out between cores, and tools/pi4scaler tests it on a PC.
 //
-// This file is part of BMAtariST, a bare metal Atari ST emulator for
-// the Raspberry Pi. See LICENSE for licensing details.
-//
 
 #ifndef BMATARIST_AV_SCALER_H_
 #define BMATARIST_AV_SCALER_H_
@@ -81,7 +107,7 @@ public:
   // bilinear sampling); curvature: crt-pi's curved screen (with crt only).
   void SetMode(bool crt, bool smooth, bool curvature);
 
-  // The source is RGB565 (what BMAtariST draws, from KEGS), SRC_PITCH pixels
+  // The source is RGB565 (what BMAtariST draws, from Hatari), SRC_PITCH pixels
   // per line; the part shown starts at (VX, VY) and is VW x VH; it is drawn
   // DW x DH. Returns false if out of memory.  (BMA800XL's source is 8-bit
   // indexed, with a palette.)

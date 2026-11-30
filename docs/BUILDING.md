@@ -133,11 +133,13 @@ floating point, and the pictures are written to `tools/pi4scaler/out/`.
 [PI4.md](PI4.md) and [PI5.md](PI5.md)): shared filter kernels, EDID, mode
 choice, HDMI packets and audio clocks, and each board's display lists and
 PHY settings.
-Both come from BMA800XL.
+Both come from BMA800XL. `tools/bigalloc` tests `src/port/bigalloc.c`
+against a heap that loses big blocks as Circle's does.
 
 ```
 tools/pi4scaler/run_tests.sh
 tools/pi4kms/run_tests.sh
+tools/bigalloc/run_tests.sh
 ```
 
 ## The web UI
@@ -145,6 +147,14 @@ tools/pi4kms/run_tests.sh
 The web UI's pages are in `src/webui/assets/`. They are compiled into the
 kernel through `src/webui/webui_assets.c`, which the Makefile regenerates
 with `tools/gen_webui_assets.py` whenever an asset changes.
+
+## The logo
+
+The start-up screen's logo (by Xavier Pichard, Akze) is compiled into the
+kernel as RGB565 pixels in `src/port/logo.c`, made from
+`docs/images/bmatarist-logo.svg` by `tools/make_logo.py`. The build doesn't
+run it: after changing the logo, run `python3 tools/make_logo.py` (it needs
+`rsvg-convert`, from `brew install librsvg` or Debian's `librsvg2-bin`).
 
 ## Layout
 
@@ -169,12 +179,15 @@ with `tools/gen_webui_assets.py` whenever an asset changes.
 | `src/port/statusbar.c`       | The disk activity light                     |
 | `src/port/microphone.c`      | The Falcon's microphone, which has nothing to record |
 | `src/port/menu.c`, `osd.c`   | The menu and its on-screen display          |
-| `src/port/fswrap.c`          | `stat()` of the SD card's root, which FatFs can't do (`--wrap=stat`) |
+| `src/port/fswrap.c`          | Hatari's file calls on the Pi (`--wrap`): `stat()` of the card's root, which FatFs can't do, the USB sticks' folders, `tmpfile()` in memory |
+| `src/port/usbsticks.c`       | USB sticks in the menu's file browser; pulling one out ejects its floppies |
+| `src/port/bigalloc.c`, `src/bigalloc_size.cpp` | Big blocks Hatari frees kept for reuse (`--wrap=malloc`...), as Circle's heap loses them |
+| `src/port/logo.c`            | The start-up screen's logo (made by `tools/make_logo.py`) |
 | `src/port/posix_extra.c`     | scandir(), utime(), access(), chmod() for newlib |
 | `src/port/compat/`           | Included before Hatari's files              |
 | `src/port/config.h`          | Hatari's build options                      |
 | `src/port/hatari.mk`         | Which Hatari and zlib sources are built     |
-| `src/patches/`               | Changes applied to Circle by `make_all.sh`  |
+| `src/patches/`               | Changes applied to Circle and circle-newlib by `make_all.sh` |
 | `sdcard/`                    | Files for the SD card                       |
 | `third_party/hatari`         | Hatari (submodule)                          |
 | `third_party/zlib`           | zlib (submodule)                            |
@@ -184,6 +197,8 @@ with `tools/gen_webui_assets.py` whenever an asset changes.
 | `src/kms/common/`            | Shared Pi 4/5 filter kernels and mode calculations |
 | `src/kms/pi4/`               | Pi 4 direct display driver and PHY          |
 | `src/kms/pi5/`               | Pi 5 direct display driver and PHY          |
+| `src/pi45/`                  | Pi 5 fan control and power button           |
 | `tools/hostsim`              | PC test harness                             |
 | `tools/pi4scaler`            | PC test of shared Pi 4/5 ARM scaling and CRT rendering |
 | `tools/pi4kms`               | PC test of Pi 4/5 display driver calculations |
+| `tools/bigalloc`             | PC test of `src/port/bigalloc.c`             |

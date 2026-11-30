@@ -1,6 +1,24 @@
 //
 // sound.h
 //
+// BMA800XL - A bare metal Atari 800XL emulator for Raspberry Pi
+// Copyright (C) 2026 aminch <https://github.com/aminch>
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+//
+// Modified for BMApple2 and BMAtariST.
+//
 // The Pi 4's and 5's sound, without the VideoCore firmware: Circle's HDMI
 // sound driver, adapted for either HDMI port (hdmisound.h), which sends the
 // samples to the port the display is on by DMA, or Circle's PWM sound
@@ -25,9 +43,6 @@
 //    (AllocateQueueFrames, SetWriteFormat, Write, GetQueueFramesAvail) and
 //    the rule that only Write(), GetQueueFramesAvail() and IsActive() may
 //    be called on other cores than core 0.
-//
-// This file is part of BMAtariST, a bare metal Atari ST emulator for
-// the Raspberry Pi. See LICENSE for licensing details.
 //
 
 #ifndef BMATARIST_AV_SOUND_H_
@@ -55,6 +70,9 @@ public:
   // Core 1, from the emulator (see host.h). LATENCY_FRAMES is how much
   // sound to keep queued, in frames at 44100 Hz.
   unsigned Open(int channels, unsigned latency_frames);
+  // The shortest latency, in ms, that keeps a whole DMA transfer queued
+  // between the emulator's writes (once an Atari frame, at most 20 ms).
+  static unsigned MinLatencyMs(void);
   unsigned FreeFrames(void);
   void Write(const int16_t *samples, unsigned frames);
 

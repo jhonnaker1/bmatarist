@@ -92,6 +92,14 @@ unsigned bmatarist_sound_open(void)
 		ms = 20;
 	if (ms > 500)
 		ms = 500;
+	/* The Pi 5's HDMI sound takes 32 ms blocks and pads a short one with
+	   silence, so a buffer shorter than a frame's whole blocks breaks up
+	   (from BMA800XL: 40 ms on the Pi 5, 32 ms on the Pi 4). */
+	if (ms < host_sound_min_buffer_ms()) {
+		printf("BMAtariST: sound buffer %u ms is too short on this Pi; using %u ms\n",
+		       ms, host_sound_min_buffer_ms());
+		ms = host_sound_min_buffer_ms();
+	}
 	/* The output may run at another rate (the VideoCore's 44.1 kHz on the
 	   Pi Zero to 3): Hatari then makes its sound at that rate. The
 	   latency is asked for in 44.1 kHz frames (host.h). */

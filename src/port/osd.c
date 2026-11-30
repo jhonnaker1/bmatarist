@@ -135,6 +135,29 @@ static void draw_frame(const char *title, const char *hint)
 
 /* ---- Opening and closing ------------------------------------------------------ */
 
+/* ---- The start-up screen --------------------------------------------------- */
+
+/* logo.c: the logo by Xavier Pichard (Akze), made by tools/make_logo.py. */
+extern const int bmatarist_logo_w, bmatarist_logo_h;
+extern const uint16_t bmatarist_logo[];
+
+void osd_splash(const char *version, const char *status)
+{
+	int pitch, x, y;
+	uint16_t *fb = osd_fb(&pitch);
+	const int left = (OSD_W - bmatarist_logo_w) / 2, top = 7 * CELL_H;
+	clear_screen();
+	for (y = OSD_ROWS * CELL_H; y < OSD_H; y++)   /* below the last row */
+		for (x = 0; x < OSD_W; x++)
+			fb[y * pitch + x] = C_BLACK;
+	for (y = 0; y < bmatarist_logo_h; y++)
+		for (x = 0; x < bmatarist_logo_w; x++)
+			fb[(top + y) * pitch + left + x] = bmatarist_logo[y * bmatarist_logo_w + x];
+	put_centred(16, version, C_GREEN, C_BLACK);
+	put_centred(19, status, C_DKGREEN, C_BLACK);
+	bmatarist_osd_view(TRUE);
+}
+
 void osd_open(void)
 {
 	if (is_open)

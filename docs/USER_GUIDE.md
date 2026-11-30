@@ -75,6 +75,22 @@ as a real one. A few programs (copy protections) need the real speed.
 
 Changing a hard disk restarts the ST.
 
+## USB sticks
+
+Disk images can also be on USB sticks (FAT32 or FAT16, up to three). While
+one is plugged in, the card's top folder in the menu's file browser has a
+folder for it: **USB:** for the first stick plugged in, then **USB2:** and
+**USB3:**. Go into it to choose an image on the stick; **..** at its top
+goes back to the card. A stick plugged in while the browser shows the
+card's top folder appears once the folder is opened again.
+
+Pulling a stick out ejects the floppies loaded from it. What the ST writes
+to a floppy reaches the stick within two seconds, as on the card, so wait
+that long after the drive light goes out before pulling it out.
+`hatari.cfg` keeps the ejected floppies, so they are loaded again at the
+next boot if the stick is in. A hard disk image on a stick stays in use
+until the ST is restarted, so don't pull out a stick that has one.
+
 ## Saved states
 
 *Save State* keeps the whole machine (its memory, chips and CPU, and the
@@ -153,6 +169,9 @@ MHz, which some programs like (and others don't). *Cycle Exact CPU* times
 every instruction as the real CPU does, which demos and some games need;
 off, the emulation takes less of the Pi. *Fast Boot* skips TOS's memory
 test.
+
+The TT and the Falcon take longer to start than the ST: their TOS checks
+more memory (TT-RAM too) and more hardware. *Fast Boot* shortens it.
 
 ## Joysticks
 
@@ -254,7 +273,9 @@ The web UI has:
   Down** (the Pi halts; switch it off, then on again to restart; a Pi 400
   switches itself off, and its power key starts it again), and **Disable
   Web UI** until the next reboot.
-- **Files**: browse the SD card; upload (or drag and drop) files into a
+- **Files**: browse the SD card and USB sticks (a button for each drive
+  while a stick is plugged in; reload the page after plugging one in);
+  upload (or drag and drop) files into a
   folder, download, rename, delete, and create folders. Clicking a floppy
   image **starts it**: it goes in drive A: and the ST starts again. `cmdline.txt`, `config.txt`,
   `bmatarist.cfg`, `hatari.cfg` and `wpa_supplicant.conf` can be **edited**
@@ -299,9 +320,10 @@ Hatari's settings, `hatari.cfg`, which the menu changes.
 | `sound`             | `0`, `1`                     | `1`      | Sound on or off |
 | `volume`            | 0 to 100                     | `100`    | Sound volume |
 | `audio_out`         | `auto`, `hdmi`, `headphones` | `auto`   | Where the sound goes (`auto`: HDMI, or the headphone jack if the display takes no sound) |
-| `audio_buffer_ms`   | 20 to 500                    | `60`     | Sound buffer; raise it if the sound breaks up |
+| `audio_buffer_ms`   | 20 to 500                    | `60`     | Sound buffer; raise it if the sound breaks up (at least 40 on the Pi 5 and 32 on the Pi 4: a shorter one is raised to that, as their HDMI sound takes whole blocks) |
 | `gpio_joysticks`    | `0`, `1`                     | `0`      | Joysticks on the GPIO header |
 | `enable_logging`    | `off`, `uart`, `file`        | `off`    | Where the log goes (see Logging) |
+| `task_time_us`      | microseconds                 | `1000` (Pi 4 and 5), `0` (older) | The least time the network, Wi-Fi and the web UI get each frame; `0` is one turn a frame |
 | `network`           | `off`, `ethernet`, `wifi`    | `off`    | Networking (see Networking and the web UI) |
 | `webui`             | `0`, `1`                     | `1`      | Web UI when networking is on |
 | `webui_pin`         | digits                       | none     | PIN for the web UI |
@@ -330,7 +352,8 @@ where it goes with `enable_logging` in `cmdline.txt`:
 ## Troubleshooting
 
 **"Hatari did not start" or "Failed to load TOS image"**: the TOS chosen
-isn't there or doesn't suit the machine. Delete `hatari.cfg` (from the web
+isn't there or doesn't suit the machine, or the `tos` folder is missing
+from the card (copy it from the release zip again). Delete `hatari.cfg` (from the web
 UI, or with the card in a computer) and BMAtariST starts with EmuTOS again,
 or choose another TOS in the menu.
 

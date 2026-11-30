@@ -14,7 +14,8 @@
  * Makefile): the big blocks given out are noted here, and when one is
  * freed it is kept, to be given again for a block that fits in it. Every
  * other block goes to Circle as before. (Circle's calloc() and realloc()
- * don't go through malloc(), so they are wrapped too; bigalloc_size.cpp reads a block's size.)
+ * don't go through malloc(), so they are wrapped too;
+ * src/bigalloc_size.cpp reads a block's size.)
  *
  * From BMNeXT's src/port/bigalloc.c. Only the Pi needs this: the PC test
  * harness's C library reuses memory. tools/bigalloc tests it on the PC
@@ -41,7 +42,7 @@ void *__wrap_malloc(size_t size);
 void __wrap_free(void *block);
 void *__wrap_calloc(size_t count, size_t size);
 void *__wrap_realloc(void *block, size_t size);
-size_t bigalloc_block_size(const void *block); /* bigalloc_size.cpp */
+size_t bigalloc_block_size(const void *block); /* src/bigalloc_size.cpp */
 
 /* Entries are only ever added (under LOCK); free() finds its block
    without the lock, as it may come from anywhere (another core, an

@@ -4,7 +4,7 @@
 
 Hatari is a git submodule in `third_party/hatari`, from
 `https://github.com/hatari/hatari.git` (the official mirror of
-https://framagit.org/hatari/hatari). BMAtariST follows its master branch
+https://framagit.org/hatari/hatari). BMAtariST follows its main branch
 rather than a release: after 2.6.1 Hatari split its user interfaces out of
 the emulation core (`src/sdl/` for SDL, `src/retro/` for its libretro core),
 which is the seam BMAtariST's front end fits into. It is used unmodified;
@@ -18,6 +18,8 @@ everything specific to BMAtariST is in `src/port/`:
 | `src/port/platform.c` | The front end's main: `Main_Init()` with Hatari's command line options, the frame loop (`m68k_go()` / `m68k_run()`), `Main_ErrorExit()` and the dialogs Hatari calls (`DlgAlert_Query()`...) |
 | `src/port/screen.c`, `audio.c`, `timing.c`, `keymap.c`, `gui_event.c`, `joy_ui.c`, `statusbar.c`, `microphone.c` | The same functions as Hatari's `src/retro/` files of the same names |
 | `src/port/posix_extra.c` | `scandir()`, `utime()`, `access()`, `chmod()` for newlib |
+| `src/port/fswrap.c` | Linked with `--wrap` for the file calls Hatari makes on the Pi: the card's root as a folder, the USB sticks' folders (`usbsticks.c`), and `tmpfile()` in memory (Hatari saves `hatari.cfg` through one) |
+| `src/port/bigalloc.c` | Linked with `--wrap` for `malloc()` and its kin: keeps the big blocks Hatari frees (its memory, at every cold reset) for reuse, as Circle's heap loses them |
 | `src/port/menu.c` | Changes Hatari's settings (`ConfigureParams`) and applies them with `Change_CopyChangedParamsToConfiguration()`, as Hatari's SDL dialogs do |
 | `src/port/osd.c` | Draws the menu with Hatari's font (`src/gui-sdl/font10x16.h`) |
 
@@ -71,15 +73,13 @@ checks it against a pinned SHA-256. For a new release, change
 ## circle-stdlib (Circle and newlib)
 
 circle-stdlib is a submodule in `third_party/circle-stdlib`, pinned to the
-same revision BMC64 uses. `make_all.sh` applies the patches in `src/patches/`
-to Circle before building:
-
-- `circle_sysconfig_patch.diff` enables multi-core and the USB FIQ
-- `circle_linux_bug_patch.diff` turns off `BUG_ON`, whose checks in Circle's
-  Linux emulation (used by VCHIQ for display and sound) only allow core 0;
-  the emulator calls them from core 1, as BMC64 does
-- `circle_bolt_keyboard_patch.diff` adds Logitech Bolt keyboard support
-  (from BMC64)
+same revision BMC64 uses. `make_all.sh` resets Circle and circle-newlib
+(Circle's C library) and applies the patches in `src/patches/` to them
+before building: `circle_*.diff` to Circle (multi-core and the USB FIQ,
+`BUG_ON` off for VCHIQ on core 1, Logitech Bolt keyboards, the TCP receive
+window for the web UI's uploads, FatFs's fast seek) and `newlib_*.diff` to
+circle-newlib (fast seek in big files, 64-bit file positions). Each is
+described in `src/patches/README.md`.
 
 To update, move the submodule to a new circle-stdlib release, run
 `git submodule update --init --recursive`, then `./build_sdcard.sh`. If a

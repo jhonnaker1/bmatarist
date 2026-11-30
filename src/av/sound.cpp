@@ -1,10 +1,25 @@
 //
 // sound.cpp
 //
-// See sound.h for what this is and the sources it follows.
+// BMA800XL - A bare metal Atari 800XL emulator for Raspberry Pi
+// Copyright (C) 2026 aminch <https://github.com/aminch>
 //
-// This file is part of BMAtariST, a bare metal Atari ST emulator for
-// the Raspberry Pi. See LICENSE for licensing details.
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+//
+// Modified for BMApple2 and BMAtariST.
+//
+// See sound.h for what this is and the sources it follows.
 //
 
 #include "sound.h"
@@ -99,10 +114,19 @@ unsigned Pi4Sound::Open(int channels, unsigned latency_frames) {
   m_nChannels = channels == 2 ? 2 : 1;
   m_nLatency = (unsigned)((unsigned long)latency_frames * SAMPLE_RATE / 44100);
   unsigned max = SAMPLE_RATE * QUEUE_MS / 1000;
-  if (m_nLatency > max - CHUNK_SIZE) {
-    m_nLatency = max - CHUNK_SIZE;
+  if (m_nLatency > max - CHUNK_SIZE / 2) {
+    m_nLatency = max - CHUNK_SIZE / 2;
   }
   return SAMPLE_RATE;
+}
+
+// The transfers taken in one PAL frame (20 ms), whole, plus 8 ms: 40 ms on
+// the Pi 5 (one 1536-frame transfer), 32 ms on the Pi 4 (three of 384).
+unsigned Pi4Sound::MinLatencyMs(void) {
+  const unsigned block = CHUNK_SIZE / 2;
+  const unsigned frame = SAMPLE_RATE / 50;
+  unsigned frames = (frame + block - 1) / block * block + SAMPLE_RATE * 8 / 1000;
+  return (frames * 1000 + SAMPLE_RATE - 1) / SAMPLE_RATE;
 }
 
 unsigned Pi4Sound::FreeFrames(void) {

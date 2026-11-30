@@ -1,6 +1,24 @@
 //
 // test.cpp
 //
+// BMA800XL - A bare metal Atari 800XL emulator for Raspberry Pi
+// Copyright (C) 2026 aminch <https://github.com/aminch>
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+//
+// Modified for BMApple2 and BMAtariST.
+//
 // Tests the shared Pi 4/5 ARM smooth scaling and CRT shader (src/av/scaler.*)
 // on the PC:
 //  - every output pixel of the fast path is compared with
@@ -15,9 +33,6 @@
 //
 //   tools/pi4scaler/run_tests.sh
 //
-// This file is part of BMAtariST, a bare metal Atari ST emulator for
-// the Raspberry Pi. See LICENSE for licensing details.
-//
 
 #include "../../src/av/scaler.h"
 
@@ -28,7 +43,8 @@
 #include <string.h>
 #include <vector>
 
-// BMAtariST's frame buffer (src/port/platform.c): KEGS's window, all shown.
+// A source picture as BMApple2 drew it (KEGS's window, all shown); any
+// size works. BMAtariST's ST picture is up to 832x552.
 static const int SrcW = 704, SrcH = 462;
 static const int ViewX = 0, ViewY = 0, ViewW = 704, ViewH = 462;
 

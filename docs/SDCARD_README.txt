@@ -25,6 +25,9 @@ card (the hd folder is there for it): it's the ST's drive C:.
 Gamepads are the joystick: stick or D-pad to move, A to fire, B the second
 button, X Space, Y Return, Home (or Select+Start) for the menu.
 
+USB sticks (FAT, up to three): while one is in, it is the folder USB: in
+the card's top folder in the menu's file browser.
+
 Saved states: F12, Save State and Load State (in the snapshots folder).
 
 Networking: choose Ethernet or Wi-Fi under Network in the menu (or add
