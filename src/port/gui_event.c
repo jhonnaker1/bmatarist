@@ -25,6 +25,7 @@
 
 #include "../host.h"
 #include "bmatarist.h"
+#include "screen_capture.h"
 
 static int menu_requested;
 static int pad_last_menu[HOST_PADS];
@@ -52,8 +53,12 @@ static void keyboard(void)
 			continue;
 		}
 		if (usage == KEY_MENU) {
-			if (pressed)
-				menu_requested = TRUE;
+			if (pressed) {
+				if (host_key_down(USAGE_LSHIFT) || host_key_down(USAGE_RSHIFT))
+					bmatarist_capture_key();
+				else
+					menu_requested = TRUE;
+			}
 			continue;
 		}
 		bmatarist_key(usage, pressed);

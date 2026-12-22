@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.2.1 – 2026-12-21
+
+- Screen captures (from BMA800XL 2.0): Shift+F12, or Take Screen Capture in
+  the web UI, saves the ST's picture as a PNG in the card's screencaptures
+  folder, numbered and with the disk's name. The web UI's new Screen Captures
+  page lists them or shows them as a gallery, to view, download and delete
+- The web UI changes floppies while the ST runs: Insert in A: and Insert in
+  B: in the Files page's Actions, and the Dashboard shows what is in the
+  drives, with Eject. Until now it could only start a disk, which restarts
+  the ST. A disk in the other drive is moved; a file that isn't a disk
+  leaves the one before in
+- USB sticks can be exFAT, as those over 32 GB are sold (from BMDOS). The
+  SD card is still FAT32
+- Pi 4 and 5: a frame that is late for the display is shown without waiting
+  for the next refresh too: when each took a little too long, the ST ran at
+  half speed instead of a little slow. Three picture buffers instead of two,
+  and three display lists (after BMDOS)
+- The CRT effect's scanlines on displays of more than 1080 lines, such as
+  1920x1200: the ST's picture with its borders was drawn at 600 lines for
+  its 552, and they vanished. Curved and smooth without the GPU, at 1080
+  lines too (from BMMacintosh)
+- The picture keeps its shape on a display narrower than it, such as a 5:4
+  monitor (1280x1024): as wide as the display, with bars above and below.
+  With smooth scaling or the CRT effect, and on the Pi 3 and older, it was
+  squashed to the display's width. On those Pis a smaller Screen Size now
+  narrows the picture as well as shortening it (from BMMacintosh)
+- The menu's Network page shows the network clock's time, or that it isn't
+  set and when it is tried again, and Sync Time Now asks at once (from
+  BMA800XL 2.0)
+- Hatari updated to its main branch of 2026-12-21 (a19edb07, 129 commits
+  after 0.2.0's), with WinUAE's 6.1.0 CPU core. Among its changes:
+  compressed DIM floppy images; the TT's palette changed on each line, its
+  interrupts after a reset and its SCSI's; bus errors where a TT has no
+  memory; 68030 MMU and FPU fixes; a whole 60 Hz line in a 50 Hz screen on
+  the STF and STE; GEMDOS drive fixes; checks for damaged floppy images
+- Files in a hard disk folder have their dates: the ST saw 1980 for all of
+  them, and setting a date did nothing. circle-newlib's stat() and
+  utimes(), as merged there in December 2026
+- Changing a Wi-Fi setting in the menu keeps a Wi-Fi key of 64 hex digits
+  (it was cut to 63 and put in quotes, which broke Wi-Fi) and a password
+  with a " in it (from BMCoco and BMApple2)
+- Saved states from 0.2.0 and before can't be loaded: the new Hatari's have
+  another layout. The menu says so and leaves the ST running
+- Requests to the firmware from two cores can't mix up their answers, such
+  as the Pi 5's fan reading a wrong temperature (from BMDOS, and in Circle
+  since)
+
 ## 0.2.0 – 2026-11-30
 
 BMA800XL 1.4.3 to 1.4.6, through BMApple2 0.4.5, and fixes from BMAmiga

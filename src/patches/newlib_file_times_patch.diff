@@ -1,0 +1,414 @@
+diff --git a/libgloss/Makefile.in b/libgloss/Makefile.in
+--- a/libgloss/Makefile.in
++++ b/libgloss/Makefile.in
+@@ -794,6 +794,7 @@ circle_libcirclenewlib_a_LIBADD =
+ @CONFIG_CIRCLE_TRUE@	circle/symlink.$(OBJEXT) \
+ @CONFIG_CIRCLE_TRUE@	circle/times.$(OBJEXT) \
+ @CONFIG_CIRCLE_TRUE@	circle/unlink.$(OBJEXT) \
++@CONFIG_CIRCLE_TRUE@	circle/utimes.$(OBJEXT) \
+ @CONFIG_CIRCLE_TRUE@	circle/wait.$(OBJEXT)
+ circle_libcirclenewlib_a_OBJECTS =  \
+ 	$(am_circle_libcirclenewlib_a_OBJECTS)
+@@ -1912,6 +1913,7 @@ am__depfiles_remade = ./$(DEPDIR)/close.Po ./$(DEPDIR)/debug.Po \
+ 	circle/$(DEPDIR)/stat.Po circle/$(DEPDIR)/statvfs.Po \
+ 	circle/$(DEPDIR)/symlink.Po circle/$(DEPDIR)/sysconf.Po \
+ 	circle/$(DEPDIR)/times.Po circle/$(DEPDIR)/unlink.Po \
++	circle/$(DEPDIR)/utimes.Po \
+ 	circle/$(DEPDIR)/wait.Po cr16/$(DEPDIR)/_exit.Po \
+ 	cr16/$(DEPDIR)/_getenv.Po cr16/$(DEPDIR)/_rename.Po \
+ 	cr16/$(DEPDIR)/close.Po cr16/$(DEPDIR)/crt1.Po \
+@@ -2961,6 +2963,7 @@ TEXINFO_TEX = ../texinfo/texinfo.tex
+ @CONFIG_CIRCLE_TRUE@	circle/symlink.c \
+ @CONFIG_CIRCLE_TRUE@	circle/times.c \
+ @CONFIG_CIRCLE_TRUE@	circle/unlink.cpp \
++@CONFIG_CIRCLE_TRUE@	circle/utimes.cpp \
+ @CONFIG_CIRCLE_TRUE@	circle/wait.c
+ 
+ @CONFIG_CR16_TRUE@cr16_libh_a_SOURCES = \
+@@ -4391,6 +4394,8 @@ circle/times.$(OBJEXT): circle/$(am__dirstamp) \
+ 	circle/$(DEPDIR)/$(am__dirstamp)
+ circle/unlink.$(OBJEXT): circle/$(am__dirstamp) \
+ 	circle/$(DEPDIR)/$(am__dirstamp)
++circle/utimes.$(OBJEXT): circle/$(am__dirstamp) \
++	circle/$(DEPDIR)/$(am__dirstamp)
+ circle/wait.$(OBJEXT): circle/$(am__dirstamp) \
+ 	circle/$(DEPDIR)/$(am__dirstamp)
+ 
+@@ -6566,6 +6571,7 @@ distclean-compile:
+ @AMDEP_TRUE@@am__include@ @am__quote@circle/$(DEPDIR)/sysconf.Po@am__quote@ # am--include-marker
+ @AMDEP_TRUE@@am__include@ @am__quote@circle/$(DEPDIR)/times.Po@am__quote@ # am--include-marker
+ @AMDEP_TRUE@@am__include@ @am__quote@circle/$(DEPDIR)/unlink.Po@am__quote@ # am--include-marker
++@AMDEP_TRUE@@am__include@ @am__quote@circle/$(DEPDIR)/utimes.Po@am__quote@ # am--include-marker
+ @AMDEP_TRUE@@am__include@ @am__quote@circle/$(DEPDIR)/wait.Po@am__quote@ # am--include-marker
+ @AMDEP_TRUE@@am__include@ @am__quote@cr16/$(DEPDIR)/_exit.Po@am__quote@ # am--include-marker
+ @AMDEP_TRUE@@am__include@ @am__quote@cr16/$(DEPDIR)/_getenv.Po@am__quote@ # am--include-marker
+@@ -11059,6 +11065,7 @@ distclean: distclean-recursive
+ 	-rm -f circle/$(DEPDIR)/sysconf.Po
+ 	-rm -f circle/$(DEPDIR)/times.Po
+ 	-rm -f circle/$(DEPDIR)/unlink.Po
++	-rm -f circle/$(DEPDIR)/utimes.Po
+ 	-rm -f circle/$(DEPDIR)/wait.Po
+ 	-rm -f cr16/$(DEPDIR)/_exit.Po
+ 	-rm -f cr16/$(DEPDIR)/_getenv.Po
+@@ -12044,6 +12051,7 @@ maintainer-clean: maintainer-clean-recursive
+ 	-rm -f circle/$(DEPDIR)/sysconf.Po
+ 	-rm -f circle/$(DEPDIR)/times.Po
+ 	-rm -f circle/$(DEPDIR)/unlink.Po
++	-rm -f circle/$(DEPDIR)/utimes.Po
+ 	-rm -f circle/$(DEPDIR)/wait.Po
+ 	-rm -f cr16/$(DEPDIR)/_exit.Po
+ 	-rm -f cr16/$(DEPDIR)/_getenv.Po
+diff --git a/libgloss/circle/Makefile.inc b/libgloss/circle/Makefile.inc
+--- a/libgloss/circle/Makefile.inc
++++ b/libgloss/circle/Makefile.inc
+@@ -39,4 +39,5 @@ multilibtool_LIBRARIES += %D%/libcirclenewlib.a
+ 	%D%/symlink.c \
+ 	%D%/times.c \
+ 	%D%/unlink.cpp \
++	%D%/utimes.cpp \
+ 	%D%/wait.c
+\ No newline at end of file
+diff --git a/libgloss/circle/filetime.h b/libgloss/circle/filetime.h
+new file mode 100644
+--- /dev/null
++++ b/libgloss/circle/filetime.h
+@@ -0,0 +1,21 @@
++#ifndef _CIRCNEWLIB_FILETIME_H
++#define _CIRCNEWLIB_FILETIME_H
++
++#include <sys/types.h>
++#include "wrap_fatfs.h"
++
++namespace _CircleStdlib
++{
++    /*
++     * FAT stores the local time (Circle's FatFs writes CTimer's local
++     * time), with a resolution of 2 seconds, from 1980 to 2107.
++     */
++
++    // FAT date and time to seconds since 1970 (UTC), 0 if not set
++    time_t FatTimeToUnix (WORD fdate, WORD ftime);
++
++    // Seconds since 1970 (UTC) to FAT date and time, false if out of range
++    bool UnixToFatTime (time_t t, WORD *pfdate, WORD *pftime);
++}
++
++#endif
+diff --git a/libgloss/circle/fsstubs.cpp b/libgloss/circle/fsstubs.cpp
+--- a/libgloss/circle/fsstubs.cpp
++++ b/libgloss/circle/fsstubs.cpp
+@@ -6,14 +6,6 @@
+ #include <sys/types.h>
+ #include <unistd.h>
+ 
+-#ifndef AT_FDCWD
+-#define AT_FDCWD -100
+-#endif
+-
+-#ifndef AT_REMOVEDIR
+-#define AT_REMOVEDIR 0x800
+-#endif
+-
+ extern "C"
+ {
+     int fchmodat(int /*dirfd*/, const char * /*pathname*/, mode_t /*mode*/,
+@@ -71,19 +63,6 @@ extern "C"
+         return stat(pathname, buf);
+     }
+ 
+-    int utimes(const char * /*filename*/, const struct timeval /*times*/[2])
+-    {
+-        errno = ENOSYS;
+-        return -1;
+-    }
+-
+-    int utimensat(int /*dirfd*/, const char * /*pathname*/,
+-                  const struct timespec /*times*/[2], int /*flags*/)
+-    {
+-        errno = ENOSYS;
+-        return -1;
+-    }
+-
+     int symlink(const char * /*target*/, const char * /*linkpath*/)
+     {
+         errno = ENOSYS;
+diff --git a/libgloss/circle/stat.cpp b/libgloss/circle/stat.cpp
+--- a/libgloss/circle/stat.cpp
++++ b/libgloss/circle/stat.cpp
+@@ -16,6 +16,7 @@
+ #include "circle_macros.h"
+ #include "circle_glue.h"
+ #include "cglueio.h"
++#include "filetime.h"
+ 
+ extern "C" int
+ _stat(const char *file, struct stat *statbuf)
+@@ -81,6 +82,11 @@ _stat(const char *file, struct stat *statbuf)
+ 	statbuf->st_blksize = 512;
+ 	statbuf->st_blocks = (finfo.fsize + 511) / 512;
+ 
++	// FAT keeps only the modification time
++	statbuf->st_mtime = _CircleStdlib::FatTimeToUnix (finfo.fdate, finfo.ftime);
++	statbuf->st_atime = statbuf->st_mtime;
++	statbuf->st_ctime = statbuf->st_mtime;
++
+ 	return 0;
+ }
+ 
+diff --git a/libgloss/circle/utimes.cpp b/libgloss/circle/utimes.cpp
+new file mode 100644
+--- /dev/null
++++ b/libgloss/circle/utimes.cpp
+@@ -0,0 +1,240 @@
++/*
++ * File times: conversion between FAT and Unix time, utimes() and
++ * utimensat().
++ */
++
++#include "config.h"
++
++#include "wrap_fatfs.h"
++#include "filetime.h"
++
++#include <sys/types.h>
++#include <sys/stat.h>
++#include <sys/time.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <limits.h>
++#include <string.h>
++#include <time.h>
++
++#include "circle_macros.h"
++#include <circle/timer.h>
++
++namespace
++{
++    // Difference of the local time to UTC in seconds
++    long TimeZoneSeconds (void)
++    {
++        CTimer * const timer = CTimer::Get ();
++        return timer ? static_cast<long> (timer->GetTimeZone ()) * 60 : 0;
++    }
++
++    // Days since 1970-01-01 for a date of the proleptic Gregorian calendar
++    long long DaysFromCivil (int y, unsigned m, unsigned d)
++    {
++        y -= m <= 2;
++        long long const era = (y >= 0 ? y : y - 399) / 400;
++        unsigned const yoe = static_cast<unsigned> (y - era * 400);
++        unsigned const doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
++        unsigned const doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
++        return era * 146097 + static_cast<long long> (doe) - 719468;
++    }
++
++    // Date for days since 1970-01-01
++    void CivilFromDays (long long z, int * const py, unsigned * const pm,
++                        unsigned * const pd)
++    {
++        z += 719468;
++        long long const era = (z >= 0 ? z : z - 146096) / 146097;
++        unsigned const doe = static_cast<unsigned> (z - era * 146097);
++        unsigned const yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
++        unsigned const doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
++        unsigned const mp = (5 * doy + 2) / 153;
++        *pd = doy - (153 * mp + 2) / 5 + 1;
++        *pm = mp < 10 ? mp + 3 : mp - 9;
++        *py = static_cast<int> (static_cast<long long> (yoe) + era * 400) + (*pm <= 2);
++    }
++
++    // FatFs result to errno, as in stat()
++    int ErrnoFromFResult (FRESULT fr)
++    {
++        switch (fr)
++        {
++        case FR_NO_FILE:
++        case FR_INVALID_NAME:
++            return ENOENT;
++
++        case FR_NO_PATH:
++            return ENOTDIR;
++
++        case FR_WRITE_PROTECTED:
++            return EROFS;
++
++        case FR_DENIED:
++            return EACCES;
++
++        default:
++            return EIO;
++        }
++    }
++
++    bool IsValidUsec (suseconds_t usec)
++    {
++        return usec >= 0 && usec < 1000000;
++    }
++
++    bool IsValidTimespecNsec (long nsec)
++    {
++        return nsec == UTIME_NOW || nsec == UTIME_OMIT
++               || (nsec >= 0 && nsec < 1000000000L);
++    }
++
++    // Set the modification time of a file or directory
++    int SetModificationTime (char const * const path, time_t t)
++    {
++        if (!path || *path == '\0')
++        {
++            errno = ENOENT;
++            return -1;
++        }
++
++        FILINFO finfo;
++        memset (&finfo, 0, sizeof finfo);
++        if (!_CircleStdlib::UnixToFatTime (t, &finfo.fdate, &finfo.ftime))
++        {
++            errno = EINVAL;
++            return -1;
++        }
++
++        FRESULT const fr = f_utime (path, &finfo);
++        if (fr != FR_OK)
++        {
++            errno = ErrnoFromFResult (fr);
++            return -1;
++        }
++
++        return 0;
++    }
++}
++
++namespace _CircleStdlib
++{
++    time_t FatTimeToUnix (WORD fdate, WORD ftime)
++    {
++        unsigned const month = (fdate >> 5) & 0x0F;
++        unsigned const day = fdate & 0x1F;
++        if (month < 1 || month > 12 || day < 1)
++        {
++            return 0;
++        }
++
++        int const year = 1980 + (fdate >> 9);
++        long long const local = DaysFromCivil (year, month, day) * 86400LL
++                                + (ftime >> 11) * 3600LL
++                                + ((ftime >> 5) & 0x3F) * 60LL
++                                + (ftime & 0x1F) * 2LL;
++
++        long long const unix_time = local - TimeZoneSeconds ();
++        long long const max_time =
++            static_cast<long long> ((1ULL << (sizeof (time_t) * CHAR_BIT - 1)) - 1);
++        if (unix_time > max_time)
++        {
++            return static_cast<time_t> (max_time);
++        }
++
++        return static_cast<time_t> (unix_time);
++    }
++
++    bool UnixToFatTime (time_t t, WORD * const pfdate, WORD * const pftime)
++    {
++        // FAT local time range: 1980-01-01 00:00:00 to 2107-12-31 23:59:59
++        long long const FatMinLocal = DaysFromCivil (1980, 1, 1) * 86400LL;
++        long long const FatMaxLocal = DaysFromCivil (2108, 1, 1) * 86400LL - 1;
++
++        long long const tz = TimeZoneSeconds ();
++        long long const t_ll = static_cast<long long> (t);
++        if (t_ll < FatMinLocal - tz || t_ll > FatMaxLocal - tz)
++        {
++            return false;
++        }
++
++        long long const local = t_ll + tz;
++        long long const days = local / 86400;
++        long long const secs = local % 86400;
++
++        int year;
++        unsigned month, day;
++        CivilFromDays (days, &year, &month, &day);
++
++        *pfdate = static_cast<WORD> (((year - 1980) << 9) | (month << 5) | day);
++        *pftime = static_cast<WORD> (((secs / 3600) << 11)
++                                     | (((secs / 60) % 60) << 5)
++                                     | ((secs % 60) / 2));
++        return true;
++    }
++}
++
++extern "C"
++{
++    // FAT keeps only the modification time, so the access time is ignored.
++
++    int utimes (char const * const filename, struct timeval const times[2])
++    {
++        if (times && (!IsValidUsec (times[0].tv_usec)
++                      || !IsValidUsec (times[1].tv_usec)))
++        {
++            errno = EINVAL;
++            return -1;
++        }
++
++        time_t const t = times ? times[1].tv_sec : time (nullptr);
++        return SetModificationTime (filename, t);
++    }
++
++    int utimensat (int dirfd, char const * const pathname,
++                   struct timespec const times[2], int flags)
++    {
++        if ((flags & ~AT_SYMLINK_NOFOLLOW) != 0)
++        {
++            errno = EINVAL;
++            return -1;
++        }
++
++        if (dirfd != AT_FDCWD)
++        {
++            errno = ENOTSUP;
++            return -1;
++        }
++
++        if (times && (!IsValidTimespecNsec (times[0].tv_nsec)
++                      || !IsValidTimespecNsec (times[1].tv_nsec)))
++        {
++            errno = EINVAL;
++            return -1;
++        }
++
++        time_t t;
++        if (!times || times[1].tv_nsec == UTIME_NOW)
++        {
++            t = time (nullptr);
++        }
++        else if (times[1].tv_nsec == UTIME_OMIT)
++        {
++            // Nothing to change, but the file must exist
++            FRESULT const fr = pathname && *pathname ? f_stat (pathname, nullptr)
++                                                     : FR_NO_FILE;
++            if (fr != FR_OK)
++            {
++                errno = ErrnoFromFResult (fr);
++                return -1;
++            }
++            return 0;
++        }
++        else
++        {
++            t = times[1].tv_sec;
++        }
++
++        return SetModificationTime (pathname, t);
++    }
++}
+diff --git a/newlib/libc/include/sys/stat.h b/newlib/libc/include/sys/stat.h
+--- a/newlib/libc/include/sys/stat.h
++++ b/newlib/libc/include/sys/stat.h
+@@ -128,7 +128,7 @@ struct	stat
+ #define	S_ISLNK(m)	(((m)&_IFMT) == _IFLNK)
+ #define	S_ISSOCK(m)	(((m)&_IFMT) == _IFSOCK)
+ 
+-#if defined(__CYGWIN__) || defined(__rtems__)
++#if defined(__CYGWIN__) || defined(__rtems__) || defined(__circle__)
+ /* Special tv_nsec values for futimens(2) and utimensat(2). */
+ #define UTIME_NOW	-2L
+ #define UTIME_OMIT	-1L

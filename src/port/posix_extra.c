@@ -6,8 +6,8 @@
  * versions (scandir.c) need dirent's d_reclen, which newlib's doesn't have.
  *
  * utime(): the GEMDOS drive sets a file's date when the ST does (Fdatime).
- * FatFs could, but Circle's file system calls don't offer it: the date is
- * left as it is, which only changes what the ST's desktop shows.
+ * newlib has no utime(); it is made of circle-newlib's utimes()
+ * (src/patches/newlib_file_times_patch.diff).
  *
  * access(): the GEMDOS drive checks files can be read and written.
  * Everything on the SD card can be (from BMCoco).
@@ -31,8 +31,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <unistd.h>
 #include <utime.h>
+
+#include "bmatarist.h"
+
+/* circle-newlib's MAX_OPEN_FILES */
+#define OPEN_FILES 20
 
 int alphasort(const struct dirent **a, const struct dirent **b)
 {
@@ -87,10 +93,27 @@ fail:
 
 int utime(const char *path, const struct utimbuf *times)
 {
-	(void) path;
-	(void) times;
-	errno = ENOSYS;
-	return -1;
+	struct timeval tv[2];
+	char buf[1024];
+	int fd;
+
+	if (path == NULL) {
+		errno = EFAULT;
+		return -1;
+	}
+	if (bmatarist_usb_path(path, buf, sizeof(buf)) >= 0)
+		path = buf;
+	/* Hatari sets the date of a file it still has open. FatFs dates a file
+	   that was written to when it is closed, which would undo it, unless
+	   it is synced first. */
+	for (fd = 3; fd < 3 + OPEN_FILES; fd++)
+		fsync(fd);
+	if (times != NULL) {
+		tv[0].tv_sec = times->actime;
+		tv[1].tv_sec = times->modtime;
+		tv[0].tv_usec = tv[1].tv_usec = 0;
+	}
+	return utimes(path, times != NULL ? tv : NULL);
 }
 
 int access(const char *path, int mode)

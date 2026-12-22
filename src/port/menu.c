@@ -760,7 +760,12 @@ static void sound_menu(void)
 
 /* ---- Network --------------------------------------------------------------- */
 
-static char wifi_ssid[33], wifi_psk[64], wifi_country[3];
+/* The Wi-Fi network: its name, and its password (8 to 63 characters,
+   written in quotes) or a key worked out from it (64 hex digits, written
+   as they are: wifi_psk_raw), as wpa_supplicant.conf has them. From
+   BMCoco and BMApple2. */
+static char wifi_ssid[33], wifi_psk[65], wifi_country[3];
+static int wifi_psk_raw;
 
 static void wpa_path(char *path, size_t size)
 {
@@ -769,18 +774,31 @@ static void wpa_path(char *path, size_t size)
 	snprintf(path, size, "%s%s%s", root, len > 0 && root[len - 1] == '/' ? "" : "/", WPA_CONFIG);
 }
 
-static void copy_quoted(char *dst, size_t size, const char *src)
+/* A value from wpa_supplicant.conf: in quotes up to the last one on the
+   line, as wpa_supplicant reads it (so a password may have a " in it), or
+   up to the end of the line. Returns whether it was in quotes. */
+static int copy_quoted(char *dst, size_t size, const char *src)
 {
-	const char *end;
-	if (*src == '"')
+	const char *end = src + strcspn(src, "\r\n");
+	int quoted = FALSE;
+	if (*src == '"') {
+		const char *last;
 		src++;
-	end = strchr(src, '"');
-	if (end == NULL)
-		end = src + strcspn(src, "\r\n");
+		for (last = end; last > src && last[-1] != '"'; last--)
+			;
+		if (last > src) {
+			end = last - 1;
+			quoted = TRUE;
+		}
+	} else {
+		while (end > src && (end[-1] == ' ' || end[-1] == '\t'))
+			end--;
+	}
 	if ((size_t) (end - src) >= size)
 		end = src + size - 1;
 	memcpy(dst, src, end - src);
 	dst[end - src] = '\0';
+	return quoted;
 }
 
 static void read_wifi_config(void)
@@ -788,6 +806,7 @@ static void read_wifi_config(void)
 	char path[256], line[160];
 	FILE *f;
 	wifi_ssid[0] = wifi_psk[0] = '\0';
+	wifi_psk_raw = FALSE;
 	strcpy(wifi_country, "US");
 	wpa_path(path, sizeof(path));
 	f = fopen(path, "r");
@@ -800,7 +819,7 @@ static void read_wifi_config(void)
 		else if (strncmp(p, "ssid=", 5) == 0 && wifi_ssid[0] == '\0')
 			copy_quoted(wifi_ssid, sizeof(wifi_ssid), p + 5);
 		else if (strncmp(p, "psk=", 4) == 0 && wifi_psk[0] == '\0')
-			copy_quoted(wifi_psk, sizeof(wifi_psk), p + 4);
+			wifi_psk_raw = !copy_quoted(wifi_psk, sizeof(wifi_psk), p + 4);
 	}
 	fclose(f);
 }
@@ -814,7 +833,9 @@ static int write_wifi_config(void)
 	if (f == NULL)
 		return FALSE;
 	fprintf(f, "country=%s\n\nnetwork={\n\tssid=\"%s\"\n", wifi_country, wifi_ssid);
-	if (wifi_psk[0] != '\0')
+	if (wifi_psk[0] != '\0' && wifi_psk_raw)
+		fprintf(f, "\tpsk=%s\n\tkey_mgmt=WPA-PSK\n", wifi_psk);
+	else if (wifi_psk[0] != '\0')
 		fprintf(f, "\tpsk=\"%s\"\n\tkey_mgmt=WPA-PSK\n", wifi_psk);
 	else
 		fprintf(f, "\tkey_mgmt=NONE\n");
@@ -828,6 +849,8 @@ static void edit_wifi(const char *title, char *value, size_t size, int secret)
 	snprintf(text, sizeof(text), "%s", value);
 	if (osd_edit(title, text, size < sizeof(text) ? size : sizeof(text), secret)) {
 		snprintf(value, size, "%s", text);
+		if (value == wifi_psk)
+			wifi_psk_raw = FALSE;     /* typed: a password */
 		if (write_wifi_config())
 			reboot_needed = TRUE;
 		else
@@ -870,8 +893,10 @@ static int scan_wifi(void)
 	chosen = osd_menu("Choose a Wi-Fi Network", items, n, &sel);
 	if (chosen < 0)
 		return 0;
-	if (!aps[chosen].secure || strcmp(wifi_ssid, aps[chosen].ssid) != 0)
+	if (!aps[chosen].secure || strcmp(wifi_ssid, aps[chosen].ssid) != 0) {
 		wifi_psk[0] = '\0';
+		wifi_psk_raw = FALSE;
+	}
 	snprintf(wifi_ssid, sizeof(wifi_ssid), "%s", aps[chosen].ssid);
 	if (!write_wifi_config()) {
 		osd_message("Cannot write " WPA_CONFIG, TRUE);
@@ -882,9 +907,51 @@ static int scan_wifi(void)
 	return aps[chosen].secure && wifi_psk[0] == '\0' ? 2 : 1;
 }
 
+/* The network clock's line in the Network menu (from BMA800XL). */
+static char clock_text[40];
+static double next_clock_check;
+
+static int clock_changed(void)
+{
+	char text[sizeof clock_text];
+	enum host_clock_state state;
+	unsigned retry;
+	int minute;
+	if (host_time() < next_clock_check)
+		return FALSE;
+	next_clock_check = host_time() + 0.5;
+	state = host_clock_status(&minute, &retry);
+	if (minute >= 0)
+		snprintf(text, sizeof text, "%02d:%02d%s", minute / 60, minute % 60,
+		         state == HOST_CLOCK_SYNCING ? " (syncing...)" : "");
+	else if (state == HOST_CLOCK_SYNCING)
+		strcpy(text, "Syncing...");
+	else if (state == HOST_CLOCK_IDLE && retry > 0)
+		snprintf(text, sizeof text, "Not set (retry in %u min)", (retry + 59) / 60);
+	else
+		strcpy(text, "Not set");
+	if (strcmp(text, clock_text) == 0)
+		return FALSE;
+	strcpy(clock_text, text);
+	return TRUE;
+}
+
+static void sync_clock(void)
+{
+	unsigned retry;
+	int minute;
+	switch (host_clock_status(&minute, &retry)) {
+	case HOST_CLOCK_IDLE: host_clock_sync(); break;
+	case HOST_CLOCK_OFF: osd_message("Networking is off.", TRUE); break;
+	case HOST_CLOCK_WAITING: osd_message("Waiting for the network.", TRUE); break;
+	case HOST_CLOCK_SYNCING: break;   /* the menu says so */
+	}
+}
+
 static void network_menu(void)
 {
-	enum { N_DEVICE, N_SCAN, N_SSID, N_PASSWORD, N_COUNTRY, N_WEBUI, N_PIN, N_TIMEZONE, N_REBOOT };
+	enum { N_DEVICE, N_SCAN, N_SSID, N_PASSWORD, N_COUNTRY, N_WEBUI, N_PIN, N_TIMEZONE,
+	       N_SYNC, N_REBOOT };
 	static const char *const devices[] = {"off", "ethernet", "wifi", NULL};
 	static const char *const device_names[] = {"Off", "Ethernet", "Wi-Fi", NULL};
 	int sel = 2;
@@ -914,11 +981,16 @@ static void network_menu(void)
 				{"Web UI", NULL, check(setting_on("webui", TRUE)), N_WEBUI},
 				{"Web UI PIN", pin[0] ? pin : "(none)", OSD_ITEM_SUBMENU, N_PIN},
 				{"Time Zone", tz, OSD_ITEM_SUBMENU, N_TIMEZONE},
+				{"Sync Time Now", clock_text, 0, N_SYNC},
 				{"", NULL, OSD_ITEM_LABEL, -1},
 				{"Changes apply after a reboot.", NULL, OSD_ITEM_LABEL, -1},
 				{"Reboot Now", NULL, 0, N_REBOOT},
 			};
+			next_clock_check = 0.0;
+			clock_changed();
+			osd_menu_watch(clock_changed);
 			chosen = osd_menu("Network", items, sizeof(items) / sizeof(items[0]), &sel);
+			osd_menu_watch(NULL);
 		}
 		switch (chosen) {
 		case N_DEVICE:
@@ -978,6 +1050,9 @@ static void network_menu(void)
 			}
 			break;
 		}
+		case N_SYNC:
+			sync_clock();
+			break;
 		case N_REBOOT:
 			power(0);
 			return;
@@ -1020,39 +1095,70 @@ static void state_label(int slot, char *text, size_t size)
 	}
 }
 
-/* Is the state file whole? Hatari's state is a gzip stream that ends with
+/* What the states of this version look like: Hatari's own version check says
+   "devel" between its releases, whatever changed, and a state with another
+   layout would be misread. Written after Hatari's data (which it doesn't
+   read past) as a gzip member of its own. Change it when an update of Hatari
+   changes what its *_MemorySnapShot_Capture() functions store
+   (docs/UPDATING.md). States from before 0.2.1 have none. */
+#define STATE_LAYOUT "BMAST002"
+#define STATE_LAYOUT_LEN 8
+
+static int tag_state_file(const char *path)
+{
+	int ok;
+	gzFile f = gzopen(path, "ab");
+	if (f == NULL)
+		return FALSE;
+	ok = gzwrite(f, STATE_LAYOUT, STATE_LAYOUT_LEN) == STATE_LAYOUT_LEN;
+	return gzclose(f) == Z_OK && ok;
+}
+
+enum { STATE_BROKEN, STATE_OTHER_VERSION, STATE_OK };
+
+/* Is the state file whole, and this version's? Hatari's state is a gzip stream that ends with
    SNAPSHOT_MAGIC (0xDeadBeef, memorySnapShot.c). A save that failed half
    way leaves a broken file, and restoring one leaves the ST half restored:
    Hatari stops at an assert() (it froze on the Pi). */
-static int state_file_ok(const char *path)
+static int check_state_file(const char *path)
 {
 	static const unsigned char magic[4] = {0xef, 0xbe, 0xad, 0xde};
-	unsigned char last[4] = {0, 0, 0, 0};
+	unsigned char last[4 + STATE_LAYOUT_LEN] = {0};
+	const int tail = sizeof last;
 	unsigned char *buf;
 	long total = 0;
 	int n, err, ok;
 	gzFile f = gzopen(path, "rb");
 	if (f == NULL)
-		return FALSE;
+		return STATE_BROKEN;
 	buf = malloc(64 * 1024);
 	if (buf == NULL) {
 		gzclose(f);
-		return FALSE;
+		return STATE_BROKEN;
 	}
 	while ((n = gzread(f, buf, 64 * 1024)) > 0) {
-		if (n >= 4) {
-			memcpy(last, buf + n - 4, 4);
+		if (n >= tail) {
+			memcpy(last, buf + n - tail, tail);
 		} else {
-			memmove(last, last + n, 4 - n);
-			memcpy(last + 4 - n, buf, n);
+			memmove(last, last + n, tail - n);
+			memcpy(last + tail - n, buf, n);
 		}
 		total += n;
 	}
 	gzerror(f, &err);
-	ok = n == 0 && err == Z_OK && total >= 4 && memcmp(last, magic, 4) == 0;
+	ok = STATE_BROKEN;
+	if (n == 0 && err == Z_OK && total >= tail) {
+		if (memcmp(last, magic, 4) == 0
+		    && memcmp(last + 4, STATE_LAYOUT, STATE_LAYOUT_LEN) == 0)
+			ok = STATE_OK;
+		else if (memcmp(last + tail - 4, magic, 4) == 0      /* no layout */
+		         || (memcmp(last, magic, 4) == 0
+		             && memcmp(last + 4, STATE_LAYOUT, 5) == 0))
+			ok = STATE_OTHER_VERSION;
+	}
 	/* Z_BUF_ERROR: the file ended inside the gzip stream. */
 	if (gzclose(f) != Z_OK)
-		ok = FALSE;
+		ok = STATE_BROKEN;
 	free(buf);
 	return ok;
 }
@@ -1079,7 +1185,13 @@ static int states_menu(int load)
 			osd_message("That slot is empty.", TRUE);
 			return FALSE;
 		}
-		if (!state_file_ok(path)) {
+		i = check_state_file(path);
+		if (i == STATE_OTHER_VERSION) {
+			printf("BMAtariST: %s is another version's, not loaded\n", path);
+			osd_message("That state was saved by another version of BMAtariST, so it wasn't loaded.", TRUE);
+			return FALSE;
+		}
+		if (i != STATE_OK) {
 			printf("BMAtariST: %s is broken, not loaded\n", path);
 			osd_message("That saved state is broken (an old save that failed), so it wasn't loaded.", TRUE);
 			return FALSE;
@@ -1101,7 +1213,8 @@ static int states_menu(int load)
 		MemorySnapShot_Capture_Immediate(path, false);
 		ConfigureParams.Memory.TTRamSize_KB = tt_kb;
 	}
-	if (stat(path, &st) != 0 || !state_file_ok(path)) {
+	if (stat(path, &st) != 0 || !tag_state_file(path)
+	    || check_state_file(path) != STATE_OK) {
 		printf("BMAtariST: saving %s failed\n", path);
 		unlink(path);
 		osd_message("Cannot save the state on the SD card.", TRUE);

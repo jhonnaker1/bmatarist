@@ -45,6 +45,7 @@
 #include <string.h>
 
 #include "../host.h"
+#include "../port/web_floppy.h"
 #include "../sdcard/sd_fs.h"
 
 // Implemented in src/vice_network.cpp.
@@ -575,8 +576,8 @@ int ListEntry(void *ctx, const sd_info *info) {
 
   r->Write("{\"name\":");
   JsonString(r, info->name);
-  r->Printf(",\"size\":%lu,\"dir\":%s,\"mtime\":\"",
-            (unsigned long) info->size, info->is_dir ? "true" : "false");
+  r->Printf(",\"size\":%llu,\"dir\":%s,\"mtime\":\"",
+            (unsigned long long) info->size, info->is_dir ? "true" : "false");
   WriteDateTime(r, &info->mtime);
   r->Write("\"");
   char child[560];
@@ -701,7 +702,7 @@ void WebUiFsDownload(CSocket *socket, const char *query) {
     webhttp::SendText(socket, 404, "Not Found", "cannot open file\n");
     return;
   }
-  uint32_t size = sd_size(file);
+  uint64_t size = sd_size(file);
 
   const char *base = clean;
   for (const char *p = clean; *p != '\0'; p++) {
@@ -727,12 +728,12 @@ void WebUiFsDownload(CSocket *socket, const char *query) {
   int hn = snprintf(header, sizeof(header),
                     "HTTP/1.1 200 OK\r\n"
                     "Content-Type: application/octet-stream\r\n"
-                    "Content-Length: %lu\r\n"
+                    "Content-Length: %llu\r\n"
                     "Content-Disposition: attachment; filename=\"%s\"\r\n"
                     "Connection: close\r\n"
                     "Cache-Control: no-store\r\n"
                     "\r\n",
-                    (unsigned long) size, safe_name);
+                    (unsigned long long) size, safe_name);
   if (hn <= 0 || (unsigned) hn >= sizeof(header) ||
       !webhttp::SendAll(socket, header, (unsigned) hn)) {
     sd_close(file);
@@ -1063,6 +1064,121 @@ void WebUiFsRename(CSocket *socket, const char *query) {
                         (unsigned) strlen(ok));
 }
 
+// ---- floppy drives ----
+
+namespace {
+
+// CLEAN with its volume ("SD:/disks/x.st", "USB:/disks/x.st"), for the
+// emulator core, which opens it through stdio. False if it is too long.
+boolean VolumePath(const char *clean, char *out, unsigned size) {
+  int n = clean[0] == '/'
+              ? snprintf(out, size, "%s:%s", circle_get_disk_volume(), clean)
+              : snprintf(out, size, "%s", clean);
+  return n > 0 && (unsigned) n < size;
+}
+
+// "drive=A" or "drive=B" in QUERY: 0 or 1, or -1 (answered).
+int FloppyDrive(CSocket *socket, const char *query) {
+  char drive[4];
+  if (webhttp::QueryParam(query, "drive", drive, sizeof(drive)) &&
+      (drive[0] == 'A' || drive[0] == 'B') && drive[1] == '\0') {
+    return drive[0] - 'A';
+  }
+  webhttp::SendText(socket, 400, "Bad Request", "drive must be A or B\n");
+  return -1;
+}
+
+// Has the emulator put PATH ("": nothing) in DRIVE, and answers with what
+// came of it.
+void ChangeFloppy(CSocket *socket, int drive, const char *path) {
+  if (!bmatarist_request_floppy(drive, path)) {
+    webhttp::SendText(socket, 409, "Conflict", "another disk is being changed\n");
+    return;
+  }
+  const u64 start = CTimer::GetClockTicks64();
+  bmatarist_floppy_result result;
+  do {
+    bool timeout = CTimer::GetClockTicks64() - start >= 10 * CLOCKHZ;
+    result = bmatarist_floppy_request_result(timeout);
+    if (result == BMATARIST_FLOPPY_PENDING) {
+      CScheduler::Get()->MsSleep(20);
+    }
+  } while (result == BMATARIST_FLOPPY_PENDING);
+
+  switch (result) {
+  case BMATARIST_FLOPPY_DONE: {
+    const char *ok = "{\"ok\":true}";
+    webhttp::SendResponse(socket, 200, "OK", "application/json", ok,
+                          (unsigned) strlen(ok));
+    break;
+  }
+  case BMATARIST_FLOPPY_NOT_AN_IMAGE:
+    webhttp::SendText(socket, 400, "Bad Request", "not a floppy image\n");
+    break;
+  case BMATARIST_FLOPPY_TIMED_OUT:
+    webhttp::SendText(socket, 504, "Gateway Timeout", "the emulator didn't answer\n");
+    break;
+  default:
+    webhttp::SendText(socket, 422, "Unprocessable Content",
+                      "cannot read that disk image\n");
+    break;
+  }
+}
+
+}  // namespace
+
+void WebUiFloppies(CSocket *socket) {
+  const char *disk = circle_get_disk_volume();
+  CChunkedResponse r(socket, 200, "OK", "application/json");
+  r.Write("{\"floppies\":[");
+  for (int i = 0; i < BMATARIST_FLOPPY_DRIVES; i++) {
+    char path[BMATARIST_FLOPPY_PATH_MAX];
+    int connected = bmatarist_floppy_status(i, path);
+    // The volume is told apart from the path; the card's isn't always there.
+    char *in_volume = strchr(path, ':');
+    r.Printf("%s{\"drive\":\"%c\",\"connected\":%s,\"vol\":", i == 0 ? "" : ",",
+             'A' + i, connected ? "true" : "false");
+    if (in_volume != 0) {
+      *in_volume++ = '\0';
+      JsonString(&r, path);
+    } else {
+      in_volume = path;
+      JsonString(&r, disk);
+    }
+    r.Write(",\"path\":");
+    JsonString(&r, in_volume);
+    r.Write("}");
+  }
+  r.Write("]}");
+  r.Finish();
+}
+
+void WebUiFloppyInsert(CSocket *socket, const char *query) {
+  int drive = FloppyDrive(socket, query);
+  char clean[560];
+  if (drive < 0 || ResolveTarget(socket, query, clean, sizeof(clean), TRUE) != 0) {
+    return;
+  }
+  sd_info info;
+  if (sd_stat_info(clean, &info) != SD_OK || info.is_dir) {
+    webhttp::SendText(socket, 404, "Not Found", "no such file\n");
+    return;
+  }
+  char volume_path[600];
+  if (!VolumePath(clean, volume_path, sizeof(volume_path))) {
+    webhttp::SendText(socket, 400, "Bad Request", "path too long\n");
+    return;
+  }
+  ChangeFloppy(socket, drive, volume_path);
+}
+
+void WebUiFloppyEject(CSocket *socket, const char *query) {
+  int drive = FloppyDrive(socket, query);
+  if (drive >= 0) {
+    ChangeFloppy(socket, drive, "");
+  }
+}
+
 // ---- autostart ----
 
 void WebUiFsAutostart(CSocket *socket, const char *query) {
@@ -1082,14 +1198,8 @@ void WebUiFsAutostart(CSocket *socket, const char *query) {
     return;
   }
 
-  // Runs later on the emulator core, through stdio, so it gets the path
-  // with its volume ("SD:/disks/x.po", "USB:/disks/x.po").
   char volume_path[600];
-  if ((unsigned) (clean[0] == '/'
-                      ? snprintf(volume_path, sizeof(volume_path), "%s:%s",
-                                 circle_get_disk_volume(), clean)
-                      : snprintf(volume_path, sizeof(volume_path), "%s", clean)) >=
-      sizeof(volume_path)) {
+  if (!VolumePath(clean, volume_path, sizeof(volume_path))) {
     webhttp::SendText(socket, 400, "Bad Request", "path too long\n");
     return;
   }

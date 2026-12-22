@@ -42,12 +42,13 @@ it available; see the [third-party](docs/THIRD_PARTY.md) acknowledgements.
   keyboard layout applies), USB mice as the ST's mouse, USB gamepads and
   joysticks wired to the GPIO header as the ST's joysticks, or the arrow keys
 - Floppy and hard disk images on the SD card or on up to three USB sticks
+  (exFAT or FAT)
 - Saved states: four slots, the whole machine
 - No shutdown needed: just switch it off
 - A menu (F12) for everything: floppies, hard disks, saved states, the
   machine, TOS, memory, monitor, joysticks, video, sound and network
 - Optional Ethernet or Wi-Fi with BMC64's web UI: manage the SD card from a
-  browser and start floppy images
+  browser, start floppy images and change disks
 
 ## TOS
 
@@ -88,6 +89,7 @@ speed, as a percentage of the real machine's). The Pi Zero and Zero W
 | Key                      | Does                                              |
 |--------------------------|---------------------------------------------------|
 | F12                      | BMAtariST's menu                                  |
+| Shift+F12                | Save a screen capture on the card                 |
 | F1 to F10                | The ST's F1 to F10                                |
 | F11 (or Print Screen)    | Help                                              |
 | End (or Scroll Lock)     | Undo                                              |

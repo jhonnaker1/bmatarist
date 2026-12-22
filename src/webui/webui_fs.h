@@ -87,4 +87,15 @@ void WebUiFsRename(CSocket *socket, const char *query);
 // machine restarted. Answers 202 once queued; the outcome isn't reported.
 void WebUiFsAutostart(CSocket *socket, const char *query);
 
+// GET /api/floppies  -> {"floppies":[{"drive":"A","connected":true,
+// "vol":"SD","path":"/disks/x.st"},...]}, an empty path for an empty drive.
+void WebUiFloppies(CSocket *socket);
+
+// POST /api/floppy/insert?drive=A&vol=SD&path=/disks/x.st  -> put a disk in
+// drive A or B, and POST /api/floppy/eject?drive=A  -> take it out; the ST
+// goes on running. A disk in the other drive is moved. Answers once it is
+// done: 422 if it can't be read as a disk (what was in the drive stays).
+void WebUiFloppyInsert(CSocket *socket, const char *query);
+void WebUiFloppyEject(CSocket *socket, const char *query);
+
 #endif

@@ -129,10 +129,12 @@ it with gdb, lldb or strace, and getting a log from the Pi.
 `tools/pi4scaler` tests the shared Pi 4/5 ARM smooth scaling and CRT shader
 (`src/av/scaler.*`): every pixel is checked against crt-pi worked out in
 floating point, and the pictures are written to `tools/pi4scaler/out/`.
+It also tests where the picture goes on the display (`src/av/layout.h`,
+every Pi).
 `tools/pi4kms` tests the Pi 4/5 direct display drivers (`src/kms/`, see
 [PI4.md](PI4.md) and [PI5.md](PI5.md)): shared filter kernels, EDID, mode
-choice, HDMI packets and audio clocks, and each board's display lists and
-PHY settings.
+choice, HDMI packets and audio clocks, each board's display lists and
+PHY settings, and how frames are paced and buffered.
 Both come from BMA800XL. `tools/bigalloc` tests `src/port/bigalloc.c`
 against a heap that loses big blocks as Circle's does.
 

@@ -18,7 +18,7 @@ The SD card includes [EmuTOS](https://emutos.sourceforge.io/) 1.4 (`tos/etos1024
 
 ## zlib
 
-BMAtariST incorporates [zlib](https://zlib.net/) 1.3.2 (the `third_party/zlib` submodule), for zipped and gzipped disk images, under the zlib licence. Its notice is in [`sdcard/licenses/zlib.txt`](../sdcard/licenses/zlib.txt).
+BMAtariST incorporates [zlib](https://zlib.net/) 1.3.2 (the `third_party/zlib` submodule), for zipped and gzipped disk images and PNG screen captures, under the zlib licence. Its notice is in [`sdcard/licenses/zlib.txt`](../sdcard/licenses/zlib.txt).
 
 ## BMApple2
 
@@ -30,7 +30,7 @@ BMApple2, and so BMAtariST, is based on [BMCoco](https://github.com/jhonnaker1/b
 
 ## BMA800XL
 
-BMCoco, and so BMAtariST, is a fork of [BMA800XL](https://github.com/aminch/bma800xl), the bare metal Atari 800XL emulator for the Raspberry Pi, under the GNU General Public License version 3. Its kernel, display, sound, network and web UI code is used here, including its Raspberry Pi 4 and Pi 5 display, sound and GPU drivers, merged up to BMA800XL 1.4.6 and its sound buffer fix after it (through BMApple2 0.4.5).
+BMCoco, and so BMAtariST, is a fork of [BMA800XL](https://github.com/aminch/bma800xl), the bare metal Atari 800XL emulator for the Raspberry Pi, under the GNU General Public License version 3. Its kernel, display, sound, network and web UI code is used here, including its Raspberry Pi 4 and Pi 5 display, sound and GPU drivers, merged up to BMA800XL 1.4.6 and its sound buffer fix after it (through BMApple2 0.4.5). The screen captures' names, requests and web page, and the clock in the Network menu, are from BMA800XL 2.0; the web UI's floppy drives follow its Media card.
 
 ## circle-stdlib
 

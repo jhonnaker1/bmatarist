@@ -82,7 +82,7 @@ static int result(FRESULT fr) {
 
 static void to_info(const FILINFO *fi, sd_info *info) {
   snprintf(info->name, sizeof(info->name), "%s", fi->fname);
-  info->size = (uint32_t)fi->fsize;
+  info->size = fi->fsize;
   info->is_dir = (fi->fattrib & AM_DIR) != 0;
   memset(&info->mtime, 0, sizeof(info->mtime));
   if (fi->fdate != 0) {
@@ -137,7 +137,7 @@ int sd_seek(sd_file *f, uint32_t pos) {
   return result(f_lseek(&f->fil, pos));
 }
 
-uint32_t sd_size(sd_file *f) { return (uint32_t)f_size(&f->fil); }
+uint64_t sd_size(sd_file *f) { return f_size(&f->fil); }
 
 int sd_sync(sd_file *f) { return result(f_sync(&f->fil)); }
 

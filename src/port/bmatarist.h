@@ -35,7 +35,7 @@ enum {
 
 /* The ST has F1 to F10 of its own; F11 and F12 are free on a PC keyboard.
    F12 opens the menu (as Hatari's own F12 opens its settings, and BMCoco's
-   F12 its menu); F11 is the ST's Help key (see keymap.c). */
+   F12 its menu), and with Shift takes a screen capture; F11 is the ST's Help key (see keymap.c). */
 #define KEY_MENU   USAGE_F12
 
 /* ---- platform.c --------------------------------------------------------- */

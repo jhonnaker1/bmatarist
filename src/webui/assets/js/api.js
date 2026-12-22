@@ -64,6 +64,12 @@ export const reboot = () => post("/api/reboot", { headers: WEB_HEADER });
 export const shutdown = () => post("/api/shutdown", { headers: WEB_HEADER });
 export const hardReset = () => post("/api/reset");
 export const disableWebUi = () => post("/api/webui/disable");
+export async function takeScreenCapture() {
+  const r = await check(await fetch("/api/screen-capture", {
+    method: "POST", headers: WEB_HEADER,
+  }));
+  return r.text();
+}
 
 // ---- files ----
 
@@ -88,6 +94,16 @@ export const deleteFile = (vol, path, { recursive = false } = {}) =>
 
 export const autostart = (vol, path) =>
   post("/api/fs/autostart?" + fsQuery(vol, path));
+
+// What is in the floppy drives: [{drive, connected, vol, path}].
+export const getFloppies = async () => (await getJson("/api/floppies")).floppies || [];
+
+// Put a disk in drive "A" or "B", or take it out, without a restart.
+export const insertFloppy = (drive, vol, path) =>
+  post("/api/floppy/insert?drive=" + drive + "&" + fsQuery(vol, path),
+       { headers: WEB_HEADER });
+export const ejectFloppy = (drive) =>
+  post("/api/floppy/eject?drive=" + drive, { headers: WEB_HEADER });
 
 // Replace an editable config file with `text`.
 export const saveFile = (vol, path, text) =>

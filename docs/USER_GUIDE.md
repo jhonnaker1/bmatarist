@@ -20,6 +20,7 @@ time.
 | `disks/`         | For your floppy images (any folder works)                   |
 | `hd/`            | For a folder that is the ST's hard disk, and hard disk images |
 | `snapshots/`     | Saved states                                                |
+| `screencaptures/` | Screen captures (made with the first one)                  |
 | `firmware/`      | Wi-Fi firmware                                              |
 
 A floppy the ST has written to is written back to its image on the card two
@@ -46,15 +47,16 @@ choose an image. `.st`, `.msa`, `.dim`, `.stx` (Pasti) and `.scp` images
 work, also zipped (`.zip`) or gzipped (`.gz`). The ST sees the disk change
 as when a real disk is swapped; to start from it, choose *Restart* in the
 menu (as switching the ST off and on). From the web UI, clicking a floppy
-image does both.
+image does both; its **Insert in A:** and **Insert in B:** only change the
+disk, for a game that asks for the next one.
 
 Disks the ST writes to are written back to their image (`.st`, `.msa` and
 `.dim`; the others when they are ejected, as Hatari does). *Write
 Protection* makes every disk read only (*On*) or follows the image file's
 own read only flag (*Automatic*).
 
-*Disk 2 into B: Too*: inserting a game's first disk, `GAME_A.ST` or
-`GAME_1.ST`, also puts `GAME_B.ST` or `GAME_2.ST` in drive B:.
+*Disk 2 into B: Too*: inserting a game's first disk, `GAME_A.ST`,
+also puts `GAME_B.ST` in drive B:.
 
 *Fast Floppy Access* makes the floppy controller fast, rather than as slow
 as a real one. A few programs (copy protections) need the real speed.
@@ -77,8 +79,8 @@ Changing a hard disk restarts the ST.
 
 ## USB sticks
 
-Disk images can also be on USB sticks (FAT32 or FAT16, up to three). While
-one is plugged in, the card's top folder in the menu's file browser has a
+Disk images can also be on USB sticks (exFAT, FAT32 or FAT16, up to three).
+The SD card itself has to be FAT32. While one is plugged in, the card's top folder in the menu's file browser has a
 folder for it: **USB:** for the first stick plugged in, then **USB2:** and
 **USB3:**. Go into it to choose an image on the stick; **..** at its top
 goes back to the card. A stick plugged in while the browser shows the
@@ -146,7 +148,16 @@ The ST's keys a PC keyboard doesn't have:
 | Alt (either)             | Alternate       |
 | The key left of Z (ISO keyboards) | The ST's < > key |
 
-F12 is BMAtariST's menu. The power key (a Pi 400's Fn+F10) shuts down.
+F12 is BMAtariST's menu.
+
+**Shift+F12** saves a screen capture: the ST's picture as a PNG in the card's
+`screencaptures` folder, without the display's scaling and filters. The files
+are numbered and have the name of the disk in drive A:, as in
+`000001-my-game.png` (`atari-st` without a disk), and are never overwritten.
+A message shows the file's name. The web UI can take them too, and shows them
+(see Networking and the web UI).
+
+The power key (a Pi 400's Fn+F10) shuts down.
 
 A USB mouse is the ST's mouse (in its mouse port, unless a joystick is set
 there): the left and right buttons are the ST's, and the middle button
@@ -234,7 +245,9 @@ itself, whichever it is (see [PI4.md](PI4.md)). `vsync=on` or `vsync=off` in
 The picture is the ST's with its borders (Hatari's 832x552: low
 resolution's pixels doubled, medium's lines doubled), so demos that draw in
 the borders are shown, at a monitor's 4:3; the monochrome monitor's 640x400
-and the TT's and Falcon's modes are shown as they are.
+and the TT's and Falcon's modes are shown as they are. On a display narrower
+than the picture, such as a 5:4 monitor, it is as wide as the display, with
+bars above and below.
 
 ## Networking and the web UI
 
@@ -272,12 +285,18 @@ The web UI has:
   the ST (as switching it off and on), **Reboot** BMAtariST, **Shut
   Down** (the Pi halts; switch it off, then on again to restart; a Pi 400
   switches itself off, and its power key starts it again), and **Disable
-  Web UI** until the next reboot.
+  Web UI** until the next reboot. *Floppy Drives* shows the disks in A: and
+  B:, with a button to eject each.
+- **Screen Captures**: the pictures Shift+F12 and the Dashboard's **Take
+  Screen Capture** saved, as a list or a gallery: view, download or delete
+  them.
 - **Files**: browse the SD card and USB sticks (a button for each drive
   while a stick is plugged in; reload the page after plugging one in);
   upload (or drag and drop) files into a
   folder, download, rename, delete, and create folders. Clicking a floppy
-  image **starts it**: it goes in drive A: and the ST starts again. `cmdline.txt`, `config.txt`,
+  image **starts it**: it goes in drive A: and the ST starts again. **Insert
+  in A:** and **Insert in B:** in its *Actions* menu change the disk while the
+  ST goes on running (a disk in the other drive is moved). `cmdline.txt`, `config.txt`,
   `bmatarist.cfg`, `hatari.cfg` and `wpa_supplicant.conf` can be **edited**
   in the browser; changes take effect after a reboot, and the previous
   version is kept as `.bak`.
@@ -295,7 +314,10 @@ The web UI is open to anyone on your network. To protect it with a PIN, set
 
 The network also sets the Pi's clock, so files saved on the card get the
 right date and time. Set `timezone` to your offset from UTC in minutes, for
-example `timezone=600` for UTC+10. (Hatari gives the ST the Pi's date and time when it starts.)
+example `timezone=600` for UTC+10. The menu's *Network* shows the time next to
+*Sync Time Now*, or *Not set* until the network has given it. BMAtariST asks
+every 15 minutes, or 5 minutes after it got no answer; *Sync Time Now* asks at
+once. (Hatari gives the ST the Pi's date and time when it starts.)
 
 ## Options
 

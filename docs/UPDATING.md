@@ -44,7 +44,9 @@ To move to a newer Hatari:
    files. Compare `cmake/config-cmake.h` with `src/port/config.h`. Compare
    the functions in `src/retro/` (the front end closest to BMAtariST's)
    with `src/port/`: new functions, changed signatures, new calls at start
-   up in `retro_init()` and `retro_run()`.
+   up in `retro_init()` and `retro_run()`. If what the saved states hold
+   changed (`git diff` for `MemorySnapShot_Store`), change `STATE_LAYOUT` in
+   `src/port/menu.c`, so older states are refused instead of misread.
 3. Build and test on the PC first: `tools/hostsim/run_tests.sh`, and try
    some programs in the live simulator (`tools/hostsim/live.sh`). Then
    build the kernels (`./build_sdcard.sh`) and try them on a Pi.
@@ -77,9 +79,9 @@ same revision BMC64 uses. `make_all.sh` resets Circle and circle-newlib
 (Circle's C library) and applies the patches in `src/patches/` to them
 before building: `circle_*.diff` to Circle (multi-core and the USB FIQ,
 `BUG_ON` off for VCHIQ on core 1, Logitech Bolt keyboards, the TCP receive
-window for the web UI's uploads, FatFs's fast seek) and `newlib_*.diff` to
-circle-newlib (fast seek in big files, 64-bit file positions). Each is
-described in `src/patches/README.md`.
+window for the web UI's uploads, FatFs's fast seek and exFAT, a lock for
+firmware requests) and `newlib_*.diff` to circle-newlib (fast seek in big files,
+file dates, 64-bit file positions). Each is described in `src/patches/README.md`.
 
 To update, move the submodule to a new circle-stdlib release, run
 `git submodule update --init --recursive`, then `./build_sdcard.sh`. If a

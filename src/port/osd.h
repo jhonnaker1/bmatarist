@@ -71,6 +71,10 @@ int osd_closing(void);
 /* Shows ITEMS and returns the id of the one chosen, or -1 to go back.
    *SELECTED is the item (index) to start on, and is updated. */
 int osd_menu(const char *title, const struct osd_item *items, int n, int *selected);
+/* Has osd_menu() call CHANGED about once a frame while it waits, and draw the
+   menu again when that returns TRUE: for items whose text changes by itself.
+   NULL for none. */
+void osd_menu_watch(int (*changed)(void));
 /* A list of CHOICES (NULL-terminated); returns the index, or -1. */
 int osd_choose(const char *title, const char *const choices[], int current);
 /* Edits TEXT (SIZE bytes). Returns 1 if accepted with Enter. */

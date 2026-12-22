@@ -51,6 +51,8 @@
 #include "../host.h"
 #include "bmatarist.h"
 #include "osd.h"
+#include "screen_capture.h"
+#include "web_floppy.h"
 
 #ifndef BMATARIST_VERSION
 #define BMATARIST_VERSION "dev"
@@ -452,6 +454,7 @@ static int cfg_tos_exists(const char *cfg)
 /* ---- Settings changes ----------------------------------------------------- */
 
 static CNF_PARAMS settings_before;
+static void publish_floppies(void);
 
 void bmatarist_settings_begin(void)
 {
@@ -468,6 +471,7 @@ void bmatarist_settings_apply(int force_reset)
 	settings_before = ConfigureParams;
 	bmatarist_video_settings_changed();
 	machine_rate = 0.0;
+	publish_floppies();
 }
 
 /* ---- Resets ------------------------------------------------------------------- */
@@ -498,24 +502,31 @@ static int is_floppy_image(const char *path)
 	return FALSE;
 }
 
+/* A file on a USB stick comes from the web UI as the stick's own path
+   ("USB:/x.st"), which Hatari would take as relative and put its folder in
+   front of (FileName_MakeAbsolute(), as BMNeXT found): it goes in as the
+   card's folder for the stick ("/USB:/x.st", fswrap.c), as the menu has
+   it. */
+static const char *image_path(const char *path)
+{
+	static char usb_path[BMATARIST_FLOPPY_PATH_MAX];
+	if (path[0] != '/' && strncasecmp(path, "USB", 3) == 0 && strchr(path, ':') != NULL) {
+		snprintf(usb_path, sizeof usb_path, "/%s", path);
+		return usb_path;
+	}
+	return path;
+}
+
 /* The web UI's "start this file": a floppy image goes in drive A and the ST
    starts again from it. */
 static void autostart(const char *path)
 {
-	static char usb_path[620];
 	if (!is_floppy_image(path)) {
 		printf("Web UI: %s is not a floppy image\n", path);
 		osd_notify("Only floppy images can be started");
 		return;
 	}
-	/* A file on a USB stick comes as the stick's own path ("USB:/x.st"),
-	   which Hatari would take as relative and put its folder in front of
-	   (File_MakeAbsoluteName(), as BMNeXT found): it goes in as the card's
-	   folder for the stick ("/USB:/x.st", fswrap.c), as the menu has it. */
-	if (path[0] != '/' && strncasecmp(path, "USB", 3) == 0 && strchr(path, ':') != NULL) {
-		snprintf(usb_path, sizeof usb_path, "/%s", path);
-		path = usb_path;
-	}
+	path = image_path(path);
 	printf("Web UI: starting %s\n", path);
 	bmatarist_settings_begin();
 	if (Floppy_SetDiskFileName(0, path, NULL) == NULL) {
@@ -523,6 +534,163 @@ static void autostart(const char *path)
 		return;
 	}
 	bmatarist_settings_apply(TRUE);
+}
+
+/* ---- The web UI's floppy drives ------------------------------------------- */
+
+/* What is in the drives, for the web UI's core: copied under a lock when
+   the settings change. */
+static char floppy_path[BMATARIST_FLOPPY_DRIVES][BMATARIST_FLOPPY_PATH_MAX];
+static int floppy_connected[BMATARIST_FLOPPY_DRIVES];
+static char floppy_lock;
+
+static void lock_floppies(void)
+{
+	while (__atomic_test_and_set(&floppy_lock, __ATOMIC_ACQUIRE))
+		;
+}
+
+static void unlock_floppies(void)
+{
+	__atomic_clear(&floppy_lock, __ATOMIC_RELEASE);
+}
+
+static void publish_floppies(void)
+{
+	int d;
+	lock_floppies();
+	for (d = 0; d < BMATARIST_FLOPPY_DRIVES; d++) {
+		const char *path = ConfigureParams.DiskImage.szDiskFileName[d];
+		/* A stick's folder under the card's root: the stick's own path. */
+		if (strncasecmp(path, "/USB", 4) == 0 && strchr(path, ':') != NULL)
+			path++;
+		snprintf(floppy_path[d], sizeof floppy_path[d], "%s", path);
+		floppy_connected[d] = d == 0 ? ConfigureParams.DiskImage.EnableDriveA
+		                             : ConfigureParams.DiskImage.EnableDriveB;
+	}
+	unlock_floppies();
+}
+
+int bmatarist_floppy_status(int drive, char path[BMATARIST_FLOPPY_PATH_MAX])
+{
+	int connected;
+	lock_floppies();
+	strcpy(path, floppy_path[drive]);
+	connected = floppy_connected[drive];
+	unlock_floppies();
+	return connected;
+}
+
+/* PATH from the card's top folder on, which is also the current one:
+   "SD:/x.st", "/x.st" and "./x.st" are all "x.st". */
+static const char *path_on_card(const char *path)
+{
+	if (strncasecmp(path, "SD:", 3) == 0)
+		path += 3;
+	while (path[0] == '/' || (path[0] == '.' && path[1] == '/'))
+		path++;
+	return path;
+}
+
+/* Whether two names are the same file (capitals don't count in FAT). */
+static int same_image(const char *a, const char *b)
+{
+	a = path_on_card(a);
+	return *a != '\0' && strcasecmp(a, path_on_card(b)) == 0;
+}
+
+/* The ST goes on running, and sees the disk change, as from the menu
+   (menu.c). */
+static enum bmatarist_floppy_result change_floppy(int drive, const char *path)
+{
+	/* What was in the drives, for a file that turns out not to be a disk. */
+	static CNF_DISKIMAGE before;
+
+	bmatarist_settings_begin();
+	if (path[0] == '\0') {
+		printf("Web UI: ejecting drive %c:\n", 'A' + drive);
+		Floppy_SetDiskFileNameNone(drive);
+		bmatarist_settings_apply(FALSE);
+		return BMATARIST_FLOPPY_DONE;
+	}
+	if (!is_floppy_image(path)) {
+		printf("Web UI: %s is not a floppy image\n", path);
+		return BMATARIST_FLOPPY_NOT_AN_IMAGE;
+	}
+	path = image_path(path);
+	printf("Web UI: inserting %s in drive %c:\n", path, 'A' + drive);
+	before = ConfigureParams.DiskImage;
+	/* From the other drive, it is moved: "Disk 2 into B: Too" puts a game's
+	   second disk there, but most want it in A:. It is taken out first, so
+	   that what the ST wrote to it is in the file. */
+	if (same_image(path, ConfigureParams.DiskImage.szDiskFileName[!drive])) {
+		Floppy_SetDiskFileNameNone(!drive);
+		bmatarist_settings_apply(FALSE);
+	}
+	if (Floppy_SetDiskFileName(drive, path, NULL) != NULL) {
+		bmatarist_settings_apply(FALSE);
+		if (EmulationDrives[drive].bDiskInserted)
+			return BMATARIST_FLOPPY_DONE;
+	}
+	printf("Web UI: cannot use %s\n", path);
+	ConfigureParams.DiskImage = before;
+	bmatarist_settings_apply(FALSE);
+	return BMATARIST_FLOPPY_UNREADABLE;
+}
+
+/* The request is made and collected on core 0 and done on the emulator's,
+   as the screen captures' (screen_capture.c). */
+enum {
+	FLOPPY_IDLE, FLOPPY_CLAIMED, FLOPPY_QUEUED, FLOPPY_WORKING, FLOPPY_FINISHED,
+	FLOPPY_ABANDONED
+};
+static int floppy_state;
+static int request_drive;
+static char request_path[BMATARIST_FLOPPY_PATH_MAX];
+static enum bmatarist_floppy_result request_result;
+
+static int change_floppy_state(int from, int to)
+{
+	return __atomic_compare_exchange_n(&floppy_state, &from, to, 0,
+	                                   __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+}
+
+int bmatarist_request_floppy(int drive, const char *path)
+{
+	if (!change_floppy_state(FLOPPY_IDLE, FLOPPY_CLAIMED))
+		return FALSE;
+	request_drive = drive != 0;
+	snprintf(request_path, sizeof request_path, "%s", path);
+	__atomic_store_n(&floppy_state, FLOPPY_QUEUED, __ATOMIC_RELEASE);
+	return TRUE;
+}
+
+enum bmatarist_floppy_result bmatarist_floppy_request_result(int timeout)
+{
+	for (;;) {
+		int state = __atomic_load_n(&floppy_state, __ATOMIC_ACQUIRE);
+		if (state == FLOPPY_FINISHED) {
+			enum bmatarist_floppy_result result = request_result;
+			__atomic_store_n(&floppy_state, FLOPPY_IDLE, __ATOMIC_RELEASE);
+			return result;
+		}
+		if (!timeout)
+			return BMATARIST_FLOPPY_PENDING;
+		if (state == FLOPPY_IDLE || state == FLOPPY_ABANDONED
+		    || (state == FLOPPY_QUEUED && change_floppy_state(state, FLOPPY_IDLE))
+		    || (state == FLOPPY_WORKING && change_floppy_state(state, FLOPPY_ABANDONED)))
+			return BMATARIST_FLOPPY_TIMED_OUT;
+	}
+}
+
+static void do_floppy_request(void)
+{
+	if (!change_floppy_state(FLOPPY_QUEUED, FLOPPY_WORKING))
+		return;
+	request_result = change_floppy(request_drive, request_path);
+	/* Given up on meanwhile: nobody collects it. */
+	if (!change_floppy_state(FLOPPY_WORKING, FLOPPY_FINISHED))
+		__atomic_store_n(&floppy_state, FLOPPY_IDLE, __ATOMIC_RELEASE);
 }
 
 /* ---- Requests from the web UI ------------------------------------------ */
@@ -556,7 +724,8 @@ void emu_autostart_interrupt(const char *path)
 
 int bmatarist_pending_requests(void)
 {
-	return request_power >= 0 || request_coldstart || request_autostart;
+	return request_power >= 0 || request_coldstart || request_autostart
+	       || __atomic_load_n(&floppy_state, __ATOMIC_ACQUIRE) == FLOPPY_QUEUED;
 }
 
 static void power(int off)
@@ -577,6 +746,8 @@ static void power(int off)
 
 static void handle_requests(void)
 {
+	bmatarist_do_captures();
+	do_floppy_request();
 	if (request_autostart) {
 		__sync_synchronize();
 		autostart(autostart_path);
@@ -606,6 +777,8 @@ void bmatarist_idle(void)
 		sync_files();
 		bmatarist_check_usb_sticks();
 	}
+	/* The picture is still there under a menu, which needn't close. */
+	bmatarist_do_captures();
 	if (request_power >= 0)
 		handle_requests();
 }
@@ -626,6 +799,12 @@ void Main_SetQuitValue(int exitval)
 }
 
 static char error_text[160];
+
+/* Hatari calls this at the end of Main_Init(), for its libretro core's options
+   (its SDL front end's is empty too). */
+void Main_ApplyStartupOptions(void)
+{
+}
 
 /* Hatari can't go on (it couldn't load the TOS, for one): the main loop
    shows why. */
@@ -796,6 +975,7 @@ void bmatarist_main(void)
 		stopped(error_text[0] ? error_text : "Hatari did not start");
 	/* Settings given on the command line (the TOS) are kept. */
 	Configuration_Save();
+	publish_floppies();
 	bmatarist_osd_view(FALSE);   /* the start-up screen goes */
 
 	Main_UnPauseEmulation();

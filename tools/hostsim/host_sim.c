@@ -40,8 +40,12 @@
  *   <frame> mouse <dx> <dy> <buttons>  the mouse moves (buttons: bit 0 left)
  *   <frame> shot <file.ppm>        save the visible screen
  *   <frame> audio                  print audio statistics
- *   <frame> webui <reboot|coldstart>  a request from the web UI
+ *   <frame> webui <reboot|coldstart|capture>  a request from the web UI
+ *   <frame> capture-result [timeout]  what the web UI gets for its capture
  *   <frame> run <path>             the web UI starts a file
+ *   <frame> floppy <A|B> [path]    the web UI inserts a disk, or ejects one
+ *   <frame> floppy-result [timeout]  what the web UI gets for that
+ *   <frame> floppies               what the web UI shows in the drives
  *   <frame> quit                   end the test
  *
  * BMATARIST_SIM_CONNECT_FRAMES=N makes background work (the modem's
@@ -103,6 +107,8 @@ int __real_mkdir(const char *path, mode_t mode) { return mkdir(path, mode); }
 /* From src/port/platform.c, called by the web UI on the Pi. */
 void bmatarist_request_power(int power_off);
 void bmatarist_request_coldstart(void);
+#include "../../src/port/screen_capture.h"
+#include "../../src/port/web_floppy.h"
 void emu_autostart_interrupt(const char *path);
 
 /* ---- Options ---------------------------------------------------------------- */
@@ -607,6 +613,26 @@ static void run_script(void)
 			usb_stick[stick - 1] = in ? ++usb_sticks : 0;
 		} else if (strcmp(cmd, "run") == 0) {
 			emu_autostart_interrupt(line + n + 1);
+		} else if (strcmp(cmd, "floppy") == 0) {
+			const char *arg = line + n + strspn(line + n, " ");
+			fprintf(stderr, "[sim] floppy request: %s\n",
+			        bmatarist_request_floppy(*arg == 'B', arg[1] == ' ' ? arg + 2 : "")
+			        ? "queued" : "busy");
+		} else if (strcmp(cmd, "floppy-result") == 0) {
+			static const char *const text[] = {
+				"pending", "done", "not an image", "unreadable",
+				"timed out"
+			};
+			fprintf(stderr, "[sim] floppy result: %s\n",
+			        text[bmatarist_floppy_request_result(strstr(line + n, "timeout") != NULL)]);
+		} else if (strcmp(cmd, "floppies") == 0) {
+			char path[BMATARIST_FLOPPY_PATH_MAX];
+			int d;
+			for (d = 0; d < BMATARIST_FLOPPY_DRIVES; d++) {
+				int on = bmatarist_floppy_status(d, path);
+				fprintf(stderr, "[sim] frame %ld drive %c: %s%s\n", frame, 'A' + d,
+				        path[0] ? path : "empty", on ? "" : " (off)");
+			}
 		} else if (strcmp(cmd, "shot") == 0) {
 			screenshot(line + n + 1);
 		} else if (strcmp(cmd, "webui") == 0) {
@@ -614,6 +640,17 @@ static void run_script(void)
 				bmatarist_request_power(0);
 			else if (strstr(line + n, "coldstart"))
 				bmatarist_request_coldstart();
+			else if (strstr(line + n, "capture"))
+				fprintf(stderr, "[sim] screen capture request: %s\n",
+				        bmatarist_request_screen_capture() ? "queued" : "busy");
+		} else if (strcmp(cmd, "capture-result") == 0) {
+			char name[BMATARIST_CAPTURE_FILENAME_MAX];
+			enum bmatarist_capture_result r =
+				bmatarist_screen_capture_result(name, strstr(line + n, "timeout") != NULL);
+			fprintf(stderr, "[sim] screen capture result: %s\n",
+			        r == BMATARIST_CAPTURE_SAVED ? name
+			        : r == BMATARIST_CAPTURE_FAILED ? "failed"
+			        : r == BMATARIST_CAPTURE_TIMED_OUT ? "timed out" : "pending");
 		} else if (strcmp(cmd, "audio") == 0) {
 			fprintf(stderr, "[sim] frame %ld: audio written %ld frames in %ld writes, "
 			        "queue before write min %.0f, after write max %.0f, underruns %ld, "
@@ -813,6 +850,34 @@ void host_network_status(char *text, unsigned size)
 		snprintf(text, size, "Wi-Fi %s", ip);
 	else
 		snprintf(text, size, "Off");
+}
+
+/* The network clock, from BMA800XL's simulator: with BMATARIST_IP, the first
+   sync has failed, and one asked for works after a second. */
+static double clock_requested = -1, clock_set = -1;
+
+enum host_clock_state host_clock_status(int *minute, unsigned *retry)
+{
+	double t = host_time();
+	*minute = -1;
+	*retry = 0;
+	if (getenv("BMATARIST_IP") == NULL)
+		return HOST_CLOCK_OFF;
+	if (clock_requested >= 0 && t >= clock_requested + 1 && clock_set < 0)
+		clock_set = clock_requested + 1;
+	if (clock_set >= 0)
+		*minute = (21 * 60 + 42 + (unsigned) (t - clock_set) / 60) % 1440;
+	if (clock_requested < 0)
+		*retry = 300;
+	else if (t < clock_requested + 1)
+		return HOST_CLOCK_SYNCING;
+	return HOST_CLOCK_IDLE;
+}
+
+void host_clock_sync(void)
+{
+	clock_requested = host_time();
+	fprintf(stderr, "[sim] clock sync asked for\n");
 }
 
 /* BMATARIST_WIFI=1 pretends Wi-Fi is running, with a few networks around. */

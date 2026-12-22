@@ -312,6 +312,20 @@ check_log badstate "state1\.sav is broken, not loaded" "a broken state isn't loa
 check_nolog badstate "Memory state file restored" "nothing restored"
 desktop badstate b
 
+echo "A state saved by a version with another layout isn't loaded"
+# The state of the test above without the layout menu.c adds, as 0.2.0's.
+mkdir -p "$OUT/oldstate/snapshots"
+python3 - "$OUT/states/snapshots/state1.sav" "$OUT/oldstate/snapshots/state1.sav" <<'PY'
+import gzip, sys
+data = gzip.open(sys.argv[1]).read()
+assert data[-12:] == b"\xef\xbe\xad\xdeBMAST002", data[-12:]
+gzip.open(sys.argv[2], "wb").write(data[:-8])
+PY
+run oldstate 60 "" "$(key $F12 1510)$(downs 3 1520)$(key $ENTER 1535)$(key $ENTER 1545)1600 shot msg.ppm\n$(key $ENTER 1610)$(key $ESC 1630)1700 shot b.ppm\n1701 quit\n"
+check_log oldstate "state1\.sav is another version's, not loaded" "an older version's state isn't loaded"
+check_nolog oldstate "Memory state file restored" "nothing restored"
+desktop oldstate b
+
 echo "USB sticks"
 # Stick 1 is the folder usb/. The menu's file browser lists it as the folder
 # USB: in the card's top folder while it is in (fswrap.c, as on the Pi), and
@@ -387,6 +401,127 @@ python3 -c "open('$OUT/blank.st','wb').write(bytes(737280))"
 run start 60 "" "1500 run $OUT/blank.st\n1600 quit\n"
 check_log start "Web UI: starting .*blank\.st" "starts a floppy image"
 check_cfg start hatari.cfg "^szDiskAFileName = .*blank\.st" "it is in drive A:"
+
+echo "Disks changed from the web UI, without a restart"
+mkdir -p "$OUT/floppy"
+cp "$OUT/boot/hatari.cfg" "$OUT/floppy/hatari.cfg"
+for d in "My Game a" "My Game b" other
+do
+	cp "$OUT/blank.st" "$OUT/floppy/$d.st"
+done
+echo "not a disk" > "$OUT/floppy/broken.msa"
+echo text > "$OUT/floppy/read.txt"
+run floppy 60 "" "1500 floppies\n1500 floppy A My Game a.st\n1500 floppy B other.st\n1500 floppy-result\n1505 floppy-result\n1506 floppies\n1510 floppy A My Game b.st\n1515 floppy-result\n1516 floppies\n1520 floppy A broken.msa\n1525 floppy-result\n1526 floppies\n1530 floppy A read.txt\n1535 floppy-result\n1540 floppy B other.st\n1545 floppy-result\n1546 floppies\n1550 floppy A\n1555 floppy-result\n1556 floppies\n$(key $F12 1570)1590 floppy A other.st\n1610 floppy-result\n1611 floppies\n1615 floppy A My Game a.st\n1615 floppy-result timeout\n1620 floppies\n1630 quit\n"
+check_log floppy "frame 1500 drive A: empty" "drive A: starts empty"
+check_log floppy "floppy request: busy" "one change at a time"
+check_log floppy "floppy result: pending" "the web UI waits for it"
+check_log floppy "frame 1506 drive A: My Game a\.st" "a disk goes in drive A:"
+check_log floppy "frame 1516 drive A: My Game b\.st" "another takes its place"
+check_log floppy "frame 1506 drive B: \./My Game b\.st" "its second disk goes in drive B: by itself"
+check_log floppy "frame 1516 drive B: empty" "which it is moved from"
+check_log floppy "floppy result: unreadable" "a file that isn't a disk is refused"
+check_log floppy "frame 1526 drive A: My Game b\.st" "and the disk before stays in"
+check_log floppy "floppy result: not an image" "other types of file are refused"
+check_log floppy "frame 1546 drive B: other\.st" "a disk goes in drive B:"
+check_log floppy "frame 1556 drive A: empty" "drive A: is ejected"
+check_log floppy "frame 1611 drive A: other\.st" "it closes the menu, and is done"
+check_log floppy "floppy result: timed out" "the web UI can give up"
+check_log floppy "frame 1620 drive A: other\.st" "and then nothing is changed"
+check_nolog floppy "Web UI: (restart|starting)" "the ST isn't restarted"
+check_cfg floppy hatari.cfg "^szDiskAFileName = .*other\.st" "the settings keep the disk"
+
+echo "Screen captures (Shift+F12, and the web UI's)"
+# capture FRAME: Shift+F12
+capture() { printf '%d key 0xe1 1\\n' "$1"; key $F12 $(($1 + 2)); printf '%d key 0xe1 0\\n' $(($1 + 6)); }
+mkdir -p "$OUT/capture/screencaptures"
+echo other > "$OUT/capture/screencaptures/000007-other-game.png"
+cp "$OUT/blank.st" "$OUT/capture/My Game (Disk 1).st"
+cp "$OUT/boot/hatari.cfg" "$OUT/capture/hatari.cfg"
+run capture 60 "" "1500 shot clean.ppm\n$(capture 1510)1530 shot saved.ppm\n1750 shot after.ppm\n$(capture 1760)1800 run My Game (Disk 1).st\n1810 webui capture\n1810 capture-result\n1810 webui capture\n1815 capture-result\n$(key $F12 1830)1850 shot menu.ppm\n1851 webui capture\n1856 capture-result\n1870 shot menu2.ppm\n$(key $ESC 1880)1900 quit\n"
+check_log capture "Screen capture saved: .*/screencaptures/000008-atari-st\.png" "numbered after the highest there"
+check_log capture "Screen capture saved: .*/screencaptures/000009-atari-st\.png" "the next one"
+check_log capture "screen capture result: pending" "the web UI waits for the file"
+check_log capture "screen capture request: busy" "one web UI request at a time"
+check_log capture "screen capture result: 000010-my-game-disk-1\.png" "the web UI gets the name, with the disk's"
+check_log capture "screen capture result: 000011-my-game-disk-1\.png" "one while the menu is open"
+same capture menu menu2
+differ capture clean saved
+same capture clean after
+if python3 - "$OUT/capture" <<'PY'
+import struct, sys, zlib
+root = sys.argv[1]
+def png(path):
+    d = open(path, 'rb').read()
+    assert d[:8] == b'\x89PNG\r\n\x1a\n'
+    at, chunks = 8, {}
+    while at < len(d):
+        n, kind = struct.unpack('>I4s', d[at:at + 8])
+        body = d[at + 8:at + 8 + n]
+        assert struct.unpack('>I', d[at + 8 + n:at + 12 + n])[0] == zlib.crc32(kind + body)
+        chunks[kind] = body
+        at += 12 + n
+    assert kind == b'IEND'
+    w, h, bits, mode = struct.unpack('>IIBB', chunks[b'IHDR'][:10])
+    raw, size = zlib.decompress(chunks[b'IDAT']), {2: 3, 3: 1}[mode]
+    assert bits == 8 and len(raw) == h * (w * size + 1)
+    out = b''
+    for y in range(h):
+        line = raw[y * (w * size + 1):(y + 1) * (w * size + 1)]
+        assert line[0] == 0
+        out += line[1:]
+    if mode == 3:
+        pal = chunks[b'PLTE']
+        out = b''.join(pal[i * 3:i * 3 + 3] for i in out)
+    return w, h, out
+_, size, _, frame = open(root + '/clean.ppm', 'rb').read().split(b'\n', 3)
+for name in ('000008-atari-st', '000009-atari-st'):
+    w, h, picture = png('%s/screencaptures/%s.png' % (root, name))
+    assert size == b'%d %d' % (w, h), (size, w, h)
+    # The display has 5, 6 and 5 bits of each colour.
+    masks = (0xf8, 0xfc, 0xf8)
+    assert all((a ^ b) & masks[i % 3] == 0 for i, (a, b) in enumerate(zip(picture, frame)))
+assert open(root + '/screencaptures/000007-other-game.png').read() == 'other\n'
+PY
+then
+    pass "capture: the PNGs are the ST's picture, without the message"
+else
+    fail "capture" "wrong PNGs (see out/capture/screencaptures)"
+fi
+mkdir -p "$OUT/capturefail"
+touch "$OUT/capturefail/screencaptures"
+run capturefail 60 "" '1500 webui capture\n1500 capture-result timeout\n1510 webui capture\n1520 capture-result\n1530 quit\n'
+check_log capturefail "screen capture result: timed out" "the web UI can give up"
+check_log capturefail "screen capture result: failed" "the web UI hears of a failure"
+check_log capturefail "Screen capture: cannot open" "a failure is logged"
+
+echo "The clock and Sync Time Now in the Network menu"
+# Menu, Network (ten down), Sync Time Now (eight down).
+BMATARIST_IP=192.0.2.1 run clock 60 "" "$(key $F12 1500)$(downs 10 1510)$(key $ENTER 1560)$(downs 8 1570)1610 shot unset.ppm\n$(key $ENTER 1620)1650 shot syncing.ppm\n1750 shot set.ppm\n$(key $ENTER 1760)1790 shot again.ppm\n1890 shot done.ppm\n1900 quit\n"
+check_log clock "clock sync asked for" "Sync Time Now asks for the time"
+differ clock unset syncing
+differ clock syncing set
+differ clock set again
+same clock set done
+check_nolog clock "reboot requested" "nothing else is chosen"
+run clockoff 60 "" "$(key $F12 1500)$(downs 10 1510)$(key $ENTER 1560)$(downs 8 1570)$(key $ENTER 1610)1640 shot off.ppm\n1650 quit\n"
+check_nolog clockoff "clock sync asked for" "not without a network"
+
+echo "Wi-Fi settings changed in the menu keep the Wi-Fi key"
+# Menu, Network (ten down), Wi-Fi Country (four down): GB. wifi NAME PSK
+wifi() {
+    mkdir -p "$OUT/$1"
+    printf 'country=US\n\nnetwork={\n\tssid="Home"\n\tpsk=%s\n\tkey_mgmt=WPA-PSK\n}\n' "$2" > "$OUT/$1/wpa_supplicant.conf"
+    run "$1" 60 "" "$(key $F12 1500)$(downs 10 1510)$(key $ENTER 1560)$(downs 4 1570)$(key $ENTER 1595)$(key 0x2a 1600)$(key 0x2a 1605)1610 type GB\n$(key $ENTER 1630)1660 quit\n"
+    check_cfg "$1" wpa_supplicant.conf "^country=GB" "the country changed"
+    if grep -qF "psk=$2" "$OUT/$1/wpa_supplicant.conf"; then
+        pass "$1: $3"
+    else
+        fail "$1" "the key was spoiled (see out/$1/wpa_supplicant.conf)"
+    fi
+}
+# As wpa_passphrase writes it, not in quotes.
+wifi wifikey 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef "a key of 64 hex digits kept"
+wifi wifiquote '"pass"word1"' "a password with a quote in it kept"
 
 echo "The power key (Pi 400: Fn+F10) shuts down"
 run powerkey 60 "" "$(key $POWER 1500)1560 quit\n"
