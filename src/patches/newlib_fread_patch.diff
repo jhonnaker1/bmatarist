@@ -1,0 +1,38 @@
+--- a/newlib/libc/stdio/fread.c	2026-12-22 18:04:42
++++ b/newlib/libc/stdio/fread.c	2026-12-22 18:07:20
+@@ -229,6 +229,35 @@
+ 	  /* fp->_r = 0 ... done in __srefill */
+ 	  p += r;
+ 	  resid -= r;
++	  /* BMAtariST (from BMAmiga): whole buffers go straight to the caller, in one read, not
++	     through the file's buffer (1 KB on Circle) a piece at a time.
++	     The first read after opening or writing, ungetc() and the end of
++	     the file are left to __srefill_r().  */
++	  if (fp->_bf._size > 0 && resid >= (size_t) fp->_bf._size
++	      && (fp->_flags & (__SRD | __SNBF | __SLBF | __SEOF)) == __SRD
++	      && fp->_bf._base != NULL && !HASUB (fp))
++	    {
++	      size_t want = resid > 0x100000 ? 0x100000 : resid;
++	      int got;
++	      want -= want % fp->_bf._size;
++	      got = fp->_read (ptr, fp->_cookie, p, want);
++	      /* Nothing is in the buffer now (fseek() looks).  */
++	      fp->_p = fp->_bf._base;
++	      fp->_r = 0;
++	      if (got > 0)
++		{
++		  p += got;
++		  resid -= got;
++		  continue;
++		}
++	      if (got < 0)
++		{
++		  fp->_flags |= __SERR;
++		  _newlib_flockfile_exit (fp);
++		  return (total - resid) / size;
++		}
++	      /* The end: __srefill_r() finds it too, and notes it.  */
++	    }
+ 	  if (__srefill_r (ptr, fp))
+ 	    {
+ 	      /* no more input: return partial result */

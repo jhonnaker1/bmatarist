@@ -136,12 +136,15 @@ every Pi).
 choice, HDMI packets and audio clocks, each board's display lists and
 PHY settings, and how frames are paced and buffered.
 Both come from BMA800XL. `tools/bigalloc` tests `src/port/bigalloc.c`
-against a heap that loses big blocks as Circle's does.
+against a heap that loses big blocks as Circle's does. `tools/cardcache`
+tests the cache for the SD card and USB sticks
+(`src/patches/circle_fatfs_sectorcache_patch.diff`) on disks in memory.
 
 ```
 tools/pi4scaler/run_tests.sh
 tools/pi4kms/run_tests.sh
 tools/bigalloc/run_tests.sh
+tools/cardcache/run_tests.sh
 ```
 
 ## The web UI

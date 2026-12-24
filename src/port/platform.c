@@ -467,7 +467,7 @@ void bmatarist_settings_apply(int force_reset)
 	   has to be reset or reloaded for the changes. */
 	Change_CopyChangedParamsToConfiguration(&settings_before, &ConfigureParams,
 	                                        force_reset);
-	Configuration_Save();
+	bmatarist_save_settings();
 	settings_before = ConfigureParams;
 	bmatarist_video_settings_changed();
 	machine_rate = 0.0;
@@ -767,6 +767,47 @@ static void handle_requests(void)
 
 static double last_sync_time;
 
+/* The SD card and USB sticks, every 10 s in which they were read or written
+   (circle_fatfs_sectorcache_patch.diff; not in the PC simulator). The ST
+   waits for each read and write, and a small write takes a card about as
+   long as a much bigger one, so those of one sector are counted. The log's
+   own few writes don't make a line by themselves, or it would never stop. */
+#ifndef BMATARIST_HOST_LIBC
+void fatfs_disk_stats(unsigned long long stats[9]);
+
+static void report_card(double now, int percent)
+{
+	static unsigned long long last[9];
+	static double since;
+	static int slowest_second = 1000;
+	unsigned long long total[9], d[9];
+	int i;
+	if (percent < slowest_second)
+		slowest_second = percent;
+	if (now - since < 10.0)
+		return;
+	fatfs_disk_stats(total);
+	for (i = 0; i < 9; i++) {
+		d[i] = total[i] - last[i];
+		last[i] = total[i];
+	}
+	if (d[2] != 0 || d[4] > 10)
+		printf("card: %llu reads (%llu cached), %llu KB in %.2f s; "
+		       "%llu writes (%llu of one sector), %llu KB in %.2f s, slowest %.0f ms; "
+		       "ST at %d%% or more\n",
+		       d[0], d[1], d[2] / 2, d[3] / 1e6,
+		       d[4], d[5], d[6] / 2, d[7] / 1e6, total[8] / 1e3, slowest_second);
+	since = now;
+	slowest_second = 1000;
+}
+#else
+static void report_card(double now, int percent)
+{
+	(void) now;
+	(void) percent;
+}
+#endif
+
 void bmatarist_idle(void)
 {
 	double now = host_time();
@@ -974,7 +1015,7 @@ void bmatarist_main(void)
 	if (bQuitProgram || !bTosImageLoaded)
 		stopped(error_text[0] ? error_text : "Hatari did not start");
 	/* Settings given on the command line (the TOS) are kept. */
-	Configuration_Save();
+	bmatarist_save_settings();
 	publish_floppies();
 	bmatarist_osd_view(FALSE);   /* the start-up screen goes */
 
@@ -1048,6 +1089,7 @@ void bmatarist_main(void)
 			                       / st_rate() * 100.0 + 0.5);
 			last_second = now;
 			vbls_at_second = nVBLs;
+			report_card(now, speed_percent);
 			match_display_rate();
 			write_back_floppies(now);
 			sync_files();

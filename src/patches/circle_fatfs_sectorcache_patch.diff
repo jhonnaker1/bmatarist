@@ -1,0 +1,234 @@
+--- a/addon/fatfs/diskio.cpp	2026-12-22 18:04:42
++++ b/addon/fatfs/diskio.cpp	2026-12-22 18:04:42
+@@ -13,6 +13,8 @@
+ #include <circle/device.h>
+ #include <circle/devicenameservice.h>
+ #include <circle/util.h>
++#include <circle/timer.h>
++#include <circle/spinlock.h>
+ #include <circle/types.h>
+ #include <assert.h>
+ 
+@@ -40,9 +42,128 @@
+ 
+ static u8 *s_pBuffer = 0;
+ static unsigned s_nBufferSize = 0;
++
++/* BMAtariST (from BMAmiga): a cache of single sectors, which is how FatFs reads directories
++   and the FAT (its one sector window). Hatari's hard disk folders look names
++   up all the time, and once more for each file in a list of them, and
++   each lookup read the same directory's sectors from the card again.
++   Reads of up to CACHE_READ sectors are kept and answered too,
++   when every sector is here: a hard disk image's (16 KB at a time).
++   Writes go through it (write-through), so it is never stale.
++   4 MB, from the heap when first used (not in the kernel's image). */
++#define CACHE_SECTORS	8192
++#define CACHE_READ	32
++struct TCacheLine
++{
++	u64	nKey;		/* sector * FF_VOLUMES + pdrv, + 1 (0 is empty) */
++};
++static TCacheLine *s_pCacheLine = 0;
++static u8 *s_pCacheData = 0;
++static CSpinLock s_CacheLock;
++/* For BMAtariST's log, see fatfs_disk_stats(). */
++static u64 s_nReads = 0, s_nHits = 0, s_nReadSectors = 0, s_nReadMicros = 0;
++static u64 s_nWrites = 0, s_nSingleWrites = 0, s_nWriteSectors = 0, s_nWriteMicros = 0;
++static u64 s_nSlowestWrite = 0;
++
++static u64 cache_key (BYTE pdrv, LBA_t sector)
++{
++	return (u64) sector * FF_VOLUMES + pdrv + 1;
++}
++
++static unsigned cache_slot (u64 nKey)
++{
++	return (unsigned) ((nKey * 0x9E3779B97F4A7C15ULL) >> 51) % CACHE_SECTORS;
++}
++
++/* Copies the sector out if it is cached. */
++static boolean cache_get (BYTE pdrv, LBA_t sector, BYTE *buff)
++{
++	boolean bHit = FALSE;
++	u64 nKey = cache_key (pdrv, sector);
++	s_CacheLock.Acquire ();
++	if (s_pCacheLine != 0)
++	{
++		unsigned nSlot = cache_slot (nKey);
++		if (s_pCacheLine[nSlot].nKey == nKey)
++		{
++			memcpy (buff, s_pCacheData + (size_t) nSlot * SECTOR_SIZE, SECTOR_SIZE);
++			bHit = TRUE;
++		}
++	}
++	s_CacheLock.Release ();
++	return bHit;
++}
++
++/* Keeps a sector read (ALWAYS) or written (only if it is cached already). */
++static void cache_put (BYTE pdrv, LBA_t sector, const BYTE *buff, boolean bAlways)
++{
++	u64 nKey = cache_key (pdrv, sector);
++	s_CacheLock.Acquire ();
++	if (s_pCacheLine == 0 && bAlways)
++	{
++		s_pCacheLine = new TCacheLine[CACHE_SECTORS];
++		s_pCacheData = new u8[(size_t) CACHE_SECTORS * SECTOR_SIZE];
++		if (s_pCacheLine == 0 || s_pCacheData == 0)
++		{
++			delete [] s_pCacheLine;
++			delete [] s_pCacheData;
++			s_pCacheLine = 0;
++			s_pCacheData = 0;
++		}
++		else
++		{
++			memset (s_pCacheLine, 0, sizeof (TCacheLine) * CACHE_SECTORS);
++		}
++	}
++	if (s_pCacheLine != 0)
++	{
++		unsigned nSlot = cache_slot (nKey);
++		if (bAlways || s_pCacheLine[nSlot].nKey == nKey)
++		{
++			memcpy (s_pCacheData + (size_t) nSlot * SECTOR_SIZE, buff, SECTOR_SIZE);
++			s_pCacheLine[nSlot].nKey = nKey;
++		}
++	}
++	s_CacheLock.Release ();
++}
++
++/* A drive gone or (re)initialised: its sectors are forgotten. */
++static void cache_forget (BYTE pdrv)
++{
++	s_CacheLock.Acquire ();
++	if (s_pCacheLine != 0)
++	{
++		for (unsigned i = 0; i < CACHE_SECTORS; i++)
++		{
++			if (s_pCacheLine[i].nKey != 0 && (s_pCacheLine[i].nKey - 1) % FF_VOLUMES == pdrv)
++			{
++				s_pCacheLine[i].nKey = 0;
++			}
++		}
++	}
++	s_CacheLock.Release ();
++}
+ 
++/* For BMAtariST's log, since the start: reads, those the cache answered, the
++   sectors read from the card and the time that took (us); writes, those of
++   a single sector, the sectors written and the time; and the slowest write
++   since the last call. */
++extern "C" void fatfs_disk_stats (unsigned long long Stats[9])
++{
++	Stats[0] = s_nReads;
++	Stats[1] = s_nHits;
++	Stats[2] = s_nReadSectors;
++	Stats[3] = s_nReadMicros;
++	Stats[4] = s_nWrites;
++	Stats[5] = s_nSingleWrites;
++	Stats[6] = s_nWriteSectors;
++	Stats[7] = s_nWriteMicros;
++	Stats[8] = s_nSlowestWrite;
++	s_nSlowestWrite = 0;
++}
+ 
+ 
++
+ /*-----------------------------------------------------------------------*/
+ /* Callbacks                                                             */
+ /*-----------------------------------------------------------------------*/
+@@ -52,7 +173,9 @@
+ 	void *pContext
+ )
+ {
+-	*((CDevice **) pContext) = 0;
++	CDevice **ppVolume = (CDevice **) pContext;
++	*ppVolume = 0;
++	cache_forget ((BYTE) (ppVolume - s_pVolume));
+ }
+ 
+ 
+@@ -89,6 +212,7 @@
+ 		return STA_NOINIT;
+ 	}
+ 
++	cache_forget (pdrv);
+ 	s_pVolume[pdrv] = CDeviceNameService::Get ()->GetDevice (s_pVolumeName[pdrv], TRUE);
+ 	if (s_pVolume[pdrv] != 0)
+ 	{
+@@ -124,6 +248,23 @@
+ 		return RES_NOTRDY;
+ 	}
+ 
++	s_nReads++;
++	if (count <= CACHE_READ)
++	{
++		UINT nHave = 0;
++		while (nHave < count
++		       && cache_get (pdrv, sector + nHave, buff + (size_t) nHave * SECTOR_SIZE))
++		{
++			nHave++;
++		}
++		if (nHave == count)
++		{
++			s_nHits++;
++			return RES_OK;
++		}
++	}
++	u64 nStart = CTimer::GetClockTicks64 ();
++
+ 	/* Ensure that the transfer buffer is word aligned */
+ 	BYTE *pBuffer = buff;
+ 	unsigned nSize = count * SECTOR_SIZE;
+@@ -156,6 +297,16 @@
+ 		memcpy (buff, pBuffer, nSize);
+ 	}
+ 
++	s_nReadMicros += CTimer::GetClockTicks64 () - nStart;
++	s_nReadSectors += count;
++	if (count <= CACHE_READ)
++	{
++		for (UINT i = 0; i < count; i++)
++		{
++			cache_put (pdrv, sector + i, buff + (size_t) i * SECTOR_SIZE, TRUE);
++		}
++	}
++
+ 	return RES_OK;
+ }
+ 
+@@ -209,11 +360,32 @@
+ 	offset *= SECTOR_SIZE;
+ 	pDevice->Seek (offset);
+ 
+-	if (pDevice->Write (pBuffer, nSize) < 0)
++	s_nWrites++;
++	s_nWriteSectors += count;
++	if (count == 1)
+ 	{
++		s_nSingleWrites++;
++	}
++	u64 nStart = CTimer::GetClockTicks64 ();
++	int nWritten = pDevice->Write (pBuffer, nSize);
++	u64 nMicros = CTimer::GetClockTicks64 () - nStart;
++	s_nWriteMicros += nMicros;
++	if (nMicros > s_nSlowestWrite)
++	{
++		s_nSlowestWrite = nMicros;
++	}
++	if (nWritten < 0)
++	{
++		/* What the card has now is unknown. */
++		cache_forget (pdrv);
+ 		return RES_ERROR;
+ 	}
+ 
++	for (UINT i = 0; i < count; i++)
++	{
++		cache_put (pdrv, sector + i, buff + (size_t) i * SECTOR_SIZE, FALSE);
++	}
++
+ 	return RES_OK;
+ }
+ 

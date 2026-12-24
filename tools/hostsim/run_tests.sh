@@ -318,7 +318,7 @@ mkdir -p "$OUT/oldstate/snapshots"
 python3 - "$OUT/states/snapshots/state1.sav" "$OUT/oldstate/snapshots/state1.sav" <<'PY'
 import gzip, sys
 data = gzip.open(sys.argv[1]).read()
-assert data[-12:] == b"\xef\xbe\xad\xdeBMAST002", data[-12:]
+assert data[-12:-3] == b"\xef\xbe\xad\xdeBMAST", data[-12:]
 gzip.open(sys.argv[2], "wb").write(data[:-8])
 PY
 run oldstate 60 "" "$(key $F12 1510)$(downs 3 1520)$(key $ENTER 1535)$(key $ENTER 1545)1600 shot msg.ppm\n$(key $ENTER 1610)$(key $ESC 1630)1700 shot b.ppm\n1701 quit\n"
@@ -391,6 +391,62 @@ run gemdos 60 "" '1500 shot c.ppm\n1501 quit\n'
 cp "$OUT/boot/a.ppm" "$OUT/gemdos/noc.ppm"
 differ gemdos noc c
 check_log gemdos "GEMDOS HDD emulation, C: <-> " "Hatari's GEMDOS drive C:"
+
+echo "An ACSI hard disk of 400 MB, with Fast Boot"
+# Its sectors are 8 KB for TOS. The floppy drive is empty, and with Fast Boot
+# EmuTOS looks there right after the hard disk: Hatari's hard disk still said
+# "finished" for the floppy, and EmuTOS crashed (fixed in Hatari's 893432a4).
+mkdir -p "$OUT/acsi"
+cp "$OUT/boot/hatari.cfg" "$OUT/acsi/hatari.cfg"
+python3 - "$OUT/acsi/hatari.cfg" "$OUT/acsi/big.hd" <<'EOF'
+import re, struct, sys
+cfg, image = sys.argv[1], sys.argv[2]
+sectors, bps = 400 * 2048, 8192
+size = (sectors - 2) * 512 // bps
+fat = ((size // 2 + 2) * 2 + bps - 1) // bps
+root = bytearray(512)
+struct.pack_into('>I', root, 0x1c2, sectors)
+root[0x1c6:0x1ca] = b'\x01BGM'
+struct.pack_into('>II', root, 0x1ca, 2, sectors - 2)
+boot = bytearray(512)
+boot[8:11] = b'\1\2\3'
+struct.pack_into('<HBHBHHBH', boot, 11, bps, 2, 1, 2, 256, size, 0xf8, fat)
+with open(image, 'wb') as f:
+    f.truncate(sectors * 512)
+    f.write(root)
+    f.seek(1024)
+    f.write(boot)
+    for i in 0, 1:
+        f.seek(1024 + bps * (1 + i * fat))
+        f.write(b'\xf8\xff\xff\xff')
+s = open(cfg).read()
+s = re.sub(r'bFastBoot = \w+', 'bFastBoot = TRUE', s)
+s = re.sub(r'szDisk([AB])FileName = .*', r'szDisk\1FileName =', s)
+i = s.index('[ACSI]')
+s = s[:i] + re.sub(r'bUseDevice0 = \w+\nsDeviceFile0 = .*',
+                   lambda m: 'bUseDevice0 = TRUE\nsDeviceFile0 = ' + image, s[i:], count=1)
+open(cfg, 'w').write(s)
+EOF
+run acsi 60 "" '1500 shot c.ppm\n1501 quit\n'
+check_log acsi "Mounting ACSI HD image" "Hatari's ACSI drive"
+check_nolog acsi "Bus Error writing" "EmuTOS doesn't crash"
+cp "$OUT/boot/a.ppm" "$OUT/acsi/noc.ppm"
+differ acsi noc c
+rm -f "$OUT/acsi/big.hd"
+
+echo "hatari.cfg is only written when something changed"
+mkdir -p "$OUT/samecfg"
+sed "s#/out/boot/#/out/samecfg/#g" "$OUT/boot/hatari.cfg" > "$OUT/samecfg/hatari.cfg"
+run samecfg 60 "" '100 quit\n'
+cp "$OUT/samecfg/hatari.cfg" "$OUT/samecfg/first.cfg"
+touch -t 202001010000 "$OUT/samecfg/hatari.cfg"
+run samecfg 60 "" '100 quit\n'
+if cmp -s "$OUT/samecfg/hatari.cfg" "$OUT/samecfg/first.cfg" \
+   && [ -n "$(find "$OUT/samecfg/hatari.cfg" ! -newer "$OUT/samecfg/first.cfg")" ]; then
+    pass "samecfg: hatari.cfg left alone"
+else
+    fail "samecfg" "hatari.cfg was written again"
+fi
 
 echo "Web UI requests"
 run reboot 60 "" '1500 webui reboot\n1560 quit\n'

@@ -52,6 +52,7 @@ jobs:
           tools/pi4kms/run_tests.sh
           tools/pi4scaler/run_tests.sh
           tools/bigalloc/run_tests.sh
+          tools/cardcache/run_tests.sh
 
   build:
     needs: validate

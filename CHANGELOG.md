@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.2 – 2026-12-24
+
+- Hard disk images, files in a hard disk folder, floppy images and TOS are
+  read from the card in big pieces, not 1 KB at a time with the ST waiting
+  for each (from BMAmiga)
+- Hard disk folders: looking a file up no longer reads the folder from the
+  card again each time; what was read is kept, up to 4 MB (from BMAmiga)
+- Floppies work while an ACSI hard disk image is used: the ST thought each
+  floppy command had finished at once, because the hard disk still said so.
+  With Fast Boot, EmuTOS crashed at start on hard disks with large
+  partitions. Fixed in Hatari, updated to its main branch of
+  2026-12-23 (893432a4, 8 commits after 0.2.1's). Saved states from 0.2.1
+  and before can't be loaded
+- A change in the menu no longer stops the ST for a second or two: Hatari
+  rewrote hatari.cfg for each of its 26 sections, some 450 small writes to
+  the card. It is written once, and only if something changed
+- The log has a `card:` line for every 10 seconds in which the card was
+  used: the reads and writes, the time they took and the ST's lowest speed
+
 ## 0.2.1 – 2026-12-21
 
 - Screen captures (from BMA800XL 2.0): Shift+F12, or Take Screen Capture in

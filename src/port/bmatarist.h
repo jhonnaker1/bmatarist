@@ -96,6 +96,8 @@ void bmatarist_warm_reset(void);
    settings dialog does), and the changes are saved in hatari.cfg. */
 void bmatarist_settings_begin(void);
 void bmatarist_settings_apply(int force_reset);
+/* Hatari's Configuration_Save(), but hatari.cfg is written once (cfgfile.c). */
+void bmatarist_save_settings(void);
 
 /* The TOS images found in the card's tos (and roms) folder: their paths
    and descriptions. */

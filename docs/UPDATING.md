@@ -19,6 +19,7 @@ everything specific to BMAtariST is in `src/port/`:
 | `src/port/screen.c`, `audio.c`, `timing.c`, `keymap.c`, `gui_event.c`, `joy_ui.c`, `statusbar.c`, `microphone.c` | The same functions as Hatari's `src/retro/` files of the same names |
 | `src/port/posix_extra.c` | `scandir()`, `utime()`, `access()`, `chmod()` for newlib |
 | `src/port/fswrap.c` | Linked with `--wrap` for the file calls Hatari makes on the Pi: the card's root as a folder, the USB sticks' folders (`usbsticks.c`), and `tmpfile()` in memory (Hatari saves `hatari.cfg` through one) |
+| `src/port/cfgfile.c` | Compiles Hatari's `cfgopts.c`, with `hatari.cfg` in memory while it is saved, and writes it to the card once |
 | `src/port/bigalloc.c` | Linked with `--wrap` for `malloc()` and its kin: keeps the big blocks Hatari frees (its memory, at every cold reset) for reuse, as Circle's heap loses them |
 | `src/port/menu.c` | Changes Hatari's settings (`ConfigureParams`) and applies them with `Change_CopyChangedParamsToConfiguration()`, as Hatari's SDL dialogs do |
 | `src/port/osd.c` | Draws the menu with Hatari's font (`src/gui-sdl/font10x16.h`) |

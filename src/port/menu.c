@@ -1100,8 +1100,9 @@ static void state_label(int slot, char *text, size_t size)
    layout would be misread. Written after Hatari's data (which it doesn't
    read past) as a gzip member of its own. Change it when an update of Hatari
    changes what its *_MemorySnapShot_Capture() functions store
-   (docs/UPDATING.md). States from before 0.2.1 have none. */
-#define STATE_LAYOUT "BMAST002"
+   (docs/UPDATING.md). States from before 0.2.1 have none, and
+   0.2.1's is BMAST002. */
+#define STATE_LAYOUT "BMAST003"
 #define STATE_LAYOUT_LEN 8
 
 static int tag_state_file(const char *path)
